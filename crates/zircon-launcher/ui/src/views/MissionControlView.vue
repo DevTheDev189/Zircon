@@ -1,11 +1,11 @@
 <template>
-  <div class="h-full flex flex-col p-5 overflow-hidden text-slate-100">
+  <div class="z-stagger-scope h-full flex flex-col p-5 overflow-hidden text-slate-100" :class="{ 'is-staggering': staggerActive }">
     <!-- Top Cockpit Header -->
-    <header class="flex items-center justify-between pb-4 mb-3.5 border-b border-slate-800/80 shrink-0 flex-wrap gap-3">
+    <header class="z-piece-top flex items-center justify-between pb-4 mb-3.5 border-b border-white/10 shrink-0 flex-wrap gap-3">
       <div class="flex items-center gap-3">
         <div
-          class="w-10 h-10 rounded-xl border flex items-center justify-center shadow-[0_0_15px_var(--color-accent-glow)] shrink-0 transition-colors"
-          :class="isGameRunning ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400' : 'bg-slate-800/40 border-slate-700/60 text-slate-500'"
+          class="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-all backdrop-blur-md"
+          :class="isGameRunning ? 'bg-accent/15 border-accent/40 text-accent-bright shadow-[0_0_16px_var(--color-accent-glow)]' : 'bg-white/5 border-white/15 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'"
         >
           <svg class="w-5 h-5" :class="isGameRunning ? 'animate-pulse' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
@@ -13,33 +13,40 @@
           </svg>
         </div>
         <div>
-          <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-base sm:text-lg font-black text-white tracking-wide">
               {{ telemetry?.instanceName || gameStatus?.label || (isGameRunning ? $t('mission_control.active_session') : $t('mission_control.hud_title')) }}
             </h1>
-            <!-- Live Status or Idle Standby Badge -->
-            <span
-              v-if="isGameRunning"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shadow-[0_0_8px_rgba(52,211,153,0.2)]"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-              {{ $t('mission_control.live_pid', { pid: telemetry?.pid || gameStatus?.pid || '---' }) }}
-            </span>
-            <span
-              v-else
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-slate-800/80 text-slate-400 border border-slate-700/60"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-              {{ $t('mission_control.standby_badge') }}
-            </span>
+            <!-- Live Status or Idle Standby Pill -->
+            <Transition name="z-pill-switch" mode="out-in">
+              <span
+                v-if="isGameRunning"
+                key="live"
+                class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 backdrop-blur-md text-emerald-300 border border-emerald-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_12px_rgba(52,211,153,0.22)]"
+              >
+                <span class="relative flex h-2 w-2">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
+                </span>
+                {{ $t('mission_control.live_pid', { pid: telemetry?.pid || gameStatus?.pid || '---' }) }}
+              </span>
+              <span
+                v-else
+                key="standby"
+                class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full text-[11px] font-semibold bg-white/5 backdrop-blur-md text-slate-200 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(0,0,0,0.28)]"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-accent-bright/85 shadow-[0_0_8px_var(--color-accent-glow)]"></span>
+                {{ $t('mission_control.standby_badge') }}
+              </span>
+            </Transition>
           </div>
 
           <p class="text-xs text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap font-sans">
             <span>{{ $t('mission_control.telemetry_subtitle') }}</span>
             <span class="text-slate-600">•</span>
-            <span class="font-mono text-cyan-300">{{ $t('mission_control.uptime', { time: isGameRunning ? formattedUptime : '00:00:00' }) }}</span>
+            <span class="font-mono tabular-nums text-accent-bright">{{ $t('mission_control.uptime', { time: isGameRunning ? formattedUptime : '00:00:00' }) }}</span>
             <span class="text-slate-600">•</span>
-            <span class="font-mono text-slate-400 text-[11px] flex items-center gap-1">
+            <span class="font-mono tabular-nums text-slate-400 text-[11px] flex items-center gap-1">
               <span class="text-emerald-400">↓ {{ formatNetSpeed(telemetry?.netRxKbps) }}</span>
               <span class="text-sky-400">↑ {{ formatNetSpeed(telemetry?.netTxKbps) }}</span>
             </span>
@@ -99,13 +106,13 @@
     <!-- 4 High-Tech Telemetry Cards with Y-Axis Values & Spline Curves (Always visible) -->
     <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 mb-3.5 shrink-0">
       <!-- 1. CPU Dynamics (Host vs Game) -->
-      <div class="z-card p-3.5 flex flex-col justify-between relative overflow-hidden group">
+      <div class="z-card-stagger z-card p-3.5 flex flex-col justify-between relative overflow-hidden group" style="--z-stagger: 0;">
         <div class="flex items-center justify-between mb-1">
           <span class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 font-sans">
             <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_var(--color-accent)]"></span>
             {{ $t('mission_control.cpu_dynamics') }}
           </span>
-          <div class="flex items-center gap-1.5 font-mono text-xs font-bold">
+          <div class="flex items-center gap-1.5 font-mono tabular-nums text-xs font-bold">
             <template v-if="isGameRunning">
               <span class="text-cyan-300">Proc: {{ (telemetry?.cpuPercent || 0).toFixed(1) }}%</span>
               <span class="text-slate-600">|</span>
@@ -128,8 +135,8 @@
           <div class="relative flex-1 h-full overflow-hidden">
             <!-- Horizontal Grid Lines -->
             <div class="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 py-1">
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
               <div class="border-b border-slate-600 w-full"></div>
             </div>
             <svg class="w-full h-full overflow-visible" viewBox="0 0 300 64" preserveAspectRatio="none">
@@ -158,13 +165,13 @@
       </div>
 
       <!-- 2. Memory & Heap Dynamics (JVM Heap & System RAM) -->
-      <div class="z-card p-3.5 flex flex-col justify-between relative overflow-hidden group">
+      <div class="z-card-stagger z-card p-3.5 flex flex-col justify-between relative overflow-hidden group" style="--z-stagger: 1;">
         <div class="flex items-center justify-between mb-1">
           <span class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 font-sans">
             <span class="w-2 h-2 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.6)]"></span>
             {{ $t('mission_control.memory_dynamics') }}
           </span>
-          <div class="flex items-center gap-1.5 font-mono text-xs font-bold">
+          <div class="flex items-center gap-1.5 font-mono tabular-nums text-xs font-bold">
             <template v-if="isGameRunning">
               <span class="text-teal-300">{{ telemetry?.memoryUsedMb || 0 }} MB</span>
               <span class="text-slate-600">/</span>
@@ -188,8 +195,8 @@
           <div class="relative flex-1 h-full overflow-hidden">
             <!-- Horizontal Grid Lines -->
             <div class="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 py-1">
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
               <div class="border-b border-slate-600 w-full"></div>
             </div>
             <svg class="w-full h-full overflow-visible" viewBox="0 0 300 64" preserveAspectRatio="none">
@@ -214,7 +221,7 @@
       </div>
 
       <!-- 3. Network Throughput & Bandwidth (RX / TX) -->
-      <div class="z-card p-3.5 flex flex-col justify-between relative overflow-hidden group">
+      <div class="z-card-stagger z-card p-3.5 flex flex-col justify-between relative overflow-hidden group" style="--z-stagger: 2;">
         <div class="flex items-center justify-between mb-1">
           <span class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 font-sans">
             <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
@@ -237,8 +244,8 @@
           <div class="relative flex-1 h-full overflow-hidden">
             <!-- Horizontal Grid Lines -->
             <div class="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 py-1">
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
-              <div class="border-b border-slate-600 border-dashed w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
+              <div class="border-b border-slate-600/60 w-full"></div>
               <div class="border-b border-slate-600 w-full"></div>
             </div>
             <svg class="w-full h-full overflow-visible" viewBox="0 0 300 64" preserveAspectRatio="none">
@@ -267,7 +274,7 @@
       </div>
 
       <!-- 4. GPU Utilization & Tick Performance -->
-      <div class="z-card p-3.5 flex flex-col justify-between relative overflow-hidden group">
+      <div class="z-card-stagger z-card p-3.5 flex flex-col justify-between relative overflow-hidden group" style="--z-stagger: 3;">
         <div class="flex items-center justify-between mb-1">
           <!-- Toggle Pill: GPU Load % vs Tick MSPT -->
           <div class="flex items-center z-segmented-track p-0.5">
@@ -305,8 +312,8 @@
             </div>
             <div class="relative flex-1 h-full overflow-hidden">
               <div class="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 py-1">
-                <div class="border-b border-slate-600 border-dashed w-full"></div>
-                <div class="border-b border-slate-600 border-dashed w-full"></div>
+                <div class="border-b border-slate-600/60 w-full"></div>
+                <div class="border-b border-slate-600/60 w-full"></div>
                 <div class="border-b border-slate-600 w-full"></div>
               </div>
               <svg class="w-full h-full overflow-visible" viewBox="0 0 300 64" preserveAspectRatio="none">
@@ -331,8 +338,8 @@
             </div>
             <div class="relative flex-1 h-full overflow-hidden">
               <div class="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-20 py-1">
-                <div class="border-b border-slate-600 border-dashed w-full"></div>
-                <div class="border-b border-slate-600 border-dashed w-full"></div>
+                <div class="border-b border-slate-600/60 w-full"></div>
+                <div class="border-b border-slate-600/60 w-full"></div>
                 <div class="border-b border-slate-600 w-full"></div>
               </div>
               <svg class="w-full h-full overflow-visible" viewBox="0 0 300 64" preserveAspectRatio="none">
@@ -365,7 +372,8 @@
 
     <!-- Center/Bottom: Real-Time Filtered Log Terminal (Greyed out when game is idle) -->
     <div
-      class="relative z-10 flex-1 min-h-0 flex flex-col z-card p-4 overflow-hidden transition-all duration-200"
+      class="z-piece-bottom relative z-10 flex-1 min-h-0 flex flex-col z-card p-4 overflow-hidden transition-opacity duration-200"
+      style="--z-stagger: 4;"
       :class="isGameRunning ? 'border-neutral-800/80' : 'border-neutral-800/40 opacity-60'"
     >
       <!-- Terminal Controls & Filters Header -->
@@ -485,6 +493,8 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { usePageStagger } from '../lib/useStagger';
+const { staggerActive } = usePageStagger();
 import { api, onGameOutput, onMissionControlTelemetry } from '../lib/api';
 
 const props = defineProps({

@@ -432,6 +432,26 @@ impl ServerInstanceManager {
         self.boot_progress_tracker.remove(instance_id);
     }
 
+    /// Resolves an instance by its path slug (e.g. `"survival"` for `mc.example.com/survival`),
+    /// falling back through `effective_slug()`, `subdomain`, normalized `name`, and `id`.
+    pub fn find_by_slug(&self, slug: &str) -> Option<InstanceConfig> {
+        let clean = zircon_core::model::normalize_slug(slug);
+        let raw = slug.trim().to_ascii_lowercase();
+        if clean.is_empty() && raw.is_empty() {
+            return None;
+        }
+        let inner = self.inner.lock().unwrap();
+        inner
+            .instance_configs
+            .values()
+            .find(|cfg| {
+                let eff = cfg.effective_slug();
+                (!clean.is_empty() && eff == clean)
+                    || (!raw.is_empty() && (eff == raw || cfg.id.to_ascii_lowercase() == raw))
+            })
+            .cloned()
+    }
+
     /// Resolves the instance whose id or (normalized) name matches a handshake
     /// hostname, including subdomain prefixes (e.g. "emerald" for "emerald.zirconmc.net").
     pub fn find_by_hostname(&self, hostname: &str) -> Option<InstanceConfig> {

@@ -70,7 +70,7 @@
         <template v-else>
           <!-- 1. DRAG & DROP ZONE -->
           <div
-            class="relative rounded-2xl border-2 border-dashed transition-all cursor-pointer overflow-hidden p-6 text-center select-none"
+            class="relative rounded-2xl border transition-all cursor-pointer overflow-hidden p-6 text-center select-none"
             :class="[
               isDragOver
                 ? 'border-cyan-400 bg-cyan-950/40 shadow-[0_0_30px_rgba(71,210,201,0.25)] ring-2 ring-cyan-400/40'

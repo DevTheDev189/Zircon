@@ -72,6 +72,8 @@ struct ProcessInner {
     stop_requested: bool,
     exit_code: i32,
     start_time: Option<std::time::SystemTime>,
+    spawned_instant: Option<std::time::Instant>,
+    crashed_needs_intervention: bool,
     stdin: Option<Arc<tokio::sync::Mutex<tokio::process::ChildStdin>>>,
 }
 
@@ -108,6 +110,7 @@ pub struct MinecraftProcessManager {
     context: LaunchContext,
     console: Arc<ConsoleStreamHandler>,
     inner: Arc<Mutex<ProcessInner>>,
+    watchdog: Arc<Mutex<crate::process::watchdog::WatchdogCircuitBreaker>>,
     /// Set when the wrapper requests a force kill (graceful stop timed out).
     kill_tx: tokio::sync::watch::Sender<bool>,
     driver: Option<Arc<dyn ProcessDriver>>,
@@ -192,6 +195,9 @@ impl MinecraftProcessManager {
         driver: Option<Arc<dyn ProcessDriver>>,
     ) -> Self {
         let (kill_tx, _) = tokio::sync::watch::channel(false);
+        let watchdog = Arc::new(Mutex::new(
+            crate::process::watchdog::WatchdogCircuitBreaker::new(context.server_dir.clone()),
+        ));
         Self {
             context,
             console,
@@ -201,11 +207,23 @@ impl MinecraftProcessManager {
                 stop_requested: false,
                 exit_code: -1,
                 start_time: None,
+                spawned_instant: None,
+                crashed_needs_intervention: false,
                 stdin: None,
             })),
+            watchdog,
             kill_tx,
             driver,
         }
+    }
+
+    pub fn is_crashed_needs_intervention(&self) -> bool {
+        self.inner.lock().unwrap().crashed_needs_intervention
+    }
+
+    pub fn clear_crash_state(&self) {
+        self.inner.lock().unwrap().crashed_needs_intervention = false;
+        self.watchdog.lock().unwrap().reset_window();
     }
 
     pub fn is_running(&self) -> bool {
@@ -584,8 +602,10 @@ impl MinecraftProcessManager {
             inner.running = true;
             inner.pid = child_pid;
             inner.stop_requested = false;
+            inner.crashed_needs_intervention = false;
             inner.exit_code = exit_code;
             inner.start_time = Some(std::time::SystemTime::now());
+            inner.spawned_instant = Some(std::time::Instant::now());
             inner.stdin = Some(Arc::new(tokio::sync::Mutex::new(stdin)));
         }
 
@@ -691,6 +711,8 @@ impl MinecraftProcessManager {
         // Monitor task: waits for exit; can be interrupted by stop() to force-kill.
         let inner = self.inner.clone();
         let console = self.console.clone();
+        let watchdog = self.watchdog.clone();
+        let instance_id = self.context.instance_id.clone();
         let mut kill_rx = self.kill_tx.subscribe();
         tokio::spawn(async move {
             let outcome = tokio::select! {
@@ -708,6 +730,11 @@ impl MinecraftProcessManager {
             guard.running = false;
             guard.pid = None;
             let stop_requested = guard.stop_requested;
+            let runtime = guard
+                .spawned_instant
+                .take()
+                .map(|t| t.elapsed())
+                .unwrap_or_default();
             drop(guard);
             console.player_tracker().reset();
             console.tps_tracker().reset();
@@ -720,6 +747,27 @@ impl MinecraftProcessManager {
                     "[wrapper] Minecraft server exited unexpectedly with code {code}"
                 ));
                 tracing::warn!("Minecraft server exited with code {code}");
+
+                let action = watchdog.lock().unwrap().record_crash(runtime);
+                match action {
+                    crate::process::watchdog::WatchdogAction::RestartImmediate { delay } => {
+                        console.accept(format!(
+                            "[wrapper] Watchdog: Tier 1 cleanup complete; recommended restart backoff {}s",
+                            delay.as_secs()
+                        ));
+                    }
+                    crate::process::watchdog::WatchdogAction::TripCircuitBreaker { reason, crash_file } => {
+                        inner.lock().unwrap().crashed_needs_intervention = true;
+                        let payload = serde_json::json!({
+                            "event": "server:crashed",
+                            "instanceId": instance_id,
+                            "reason": reason,
+                            "crashFile": crash_file.map(|p| p.to_string_lossy().into_owned()),
+                        });
+                        console.accept(format!("[wrapper] server:crashed {payload}"));
+                        tracing::error!("Watchdog circuit breaker tripped: {reason}");
+                    }
+                }
             }
         });
 

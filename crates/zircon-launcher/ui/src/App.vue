@@ -1,5 +1,7 @@
 <template>
-  <div class="relative h-full flex flex-col bg-bg text-text">
+  <div class="relative h-full flex flex-col bg-bg text-text overflow-hidden">
+    <!-- Full-Window Animated Background & Wallpaper Engine Layer -->
+    <ZirconBackground :game-running="Boolean(gameStatus?.running)" />
     <!-- Contextual Microsoft sign-in modal (deferred authentication) -->
     <LoginOverlay
       :visible="showLoginModal"
@@ -55,10 +57,10 @@
     <!-- Global Glassmorphic Confirmation Modal -->
     <ConfirmModal />
 
-    <div class="flex flex-1 min-h-0">
-      <!-- Sidebar -->
+    <div class="z-workspace-shell relative z-10 flex flex-1 min-h-0" :class="{ 'is-parted': workspaceParted }">
+      <!-- Sidebar (Translucent Frosted Glass over Ambient Canvas) -->
       <aside
-        class="w-[230px] min-w-[230px] flex flex-col border-r border-edge bg-sidebar py-0"
+        class="z-workspace-pane-left relative z-10 w-[230px] min-w-[230px] flex flex-col border-r border-white/10 bg-sidebar/55 backdrop-blur-2xl py-0"
       >
         <div class="px-4 pt-5 pb-5">
           <img
@@ -74,17 +76,17 @@
           <button
             v-for="item in navItems"
             :key="item.key"
-            class="relative flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+            class="relative flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-200"
             :class="
               view === item.key
-                ? 'bg-accent/15 text-accent-bright border border-accent/30 shadow-[0_0_12px_var(--color-accent-glow)] font-bold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50 border border-transparent'
+                ? 'z-nav-active text-white font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
             "
             @click="view = item.key"
           >
             <span
-              v-if="view === item.key"
-              class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-accent shadow-[0_0_8px_var(--color-accent)]"
+              class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] rounded-full bg-accent shadow-[0_0_8px_var(--color-accent)] transition-all duration-300 ease-out"
+              :class="view === item.key ? 'h-5 opacity-100 scale-y-100' : 'h-0 opacity-0 scale-y-50'"
             ></span>
             <svg
               class="w-[17px] h-[17px] shrink-0"
@@ -117,11 +119,11 @@
             @click="session ? (showAccountSwitcher = !showAccountSwitcher) : triggerLoginModal()"
             :title="session ? 'Account Switcher' : 'Sign in with Microsoft'"
           >
-            <!-- Authenticated Avatar -->
+            <!-- Authenticated 3D Isometric Head Avatar -->
             <img
               v-if="session && avatarUrl"
               :src="avatarUrl"
-              class="w-8 h-8 rounded-lg image-render-pixel border border-slate-700/80 ring-1 ring-accent/30"
+              class="w-9 h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
               alt="avatar"
             />
             <!-- Guest Clean Vector Avatar -->
@@ -163,67 +165,70 @@
             </svg>
           </div>
 
-          <!-- Account Switcher Popover (anchored flyout with high z-index) -->
-          <div
-            v-if="showAccountSwitcher && session"
-            class="absolute bottom-2 left-[calc(100%+0.5rem)] w-64 bg-[#0c141f]/95 backdrop-blur-2xl border border-slate-700/80 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(71,210,201,0.15)] p-2.5 z-[999] origin-bottom-left animate-in fade-in zoom-in-95 duration-150"
-          >
-            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2 py-1 flex items-center justify-between">
-              <span>Saved Accounts</span>
-              <button
-                class="text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1"
-                @click="addAccount"
-                title="Sign in with another Microsoft account"
-              >
-                <span>+ Add</span>
-              </button>
-            </div>
-
-            <div class="flex flex-col gap-1 max-h-48 overflow-y-auto pr-0.5 mt-1">
-              <div
-                v-for="acc in accounts"
-                :key="acc.uuid"
-                class="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-800/80 cursor-pointer transition group"
-                :class="{ 'bg-slate-800/60 border border-slate-700/80': acc.uuid === session?.uuid }"
-                @click="switchAccount(acc.uuid)"
-              >
-                <div class="w-6 h-6 rounded-md bg-slate-950 border border-slate-800 flex items-center justify-center font-bold text-[10px] text-cyan-300 overflow-hidden shrink-0">
-                  {{ acc.username.charAt(0).toUpperCase() }}
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="text-xs font-semibold text-white truncate">{{ acc.username }}</div>
-                </div>
-                <span v-if="acc.uuid === session?.uuid" class="text-cyan-400 text-xs font-bold shrink-0">✓</span>
+          <!-- Account Switcher Popover (centered directly above account bar) -->
+          <transition name="dropdown-pop">
+            <div
+              v-if="showAccountSwitcher && session"
+              class="z-popover-glass absolute bottom-full inset-x-3 mb-2 rounded-2xl p-2 z-50 origin-bottom"
+            >
+              <div class="text-[10px] font-bold uppercase tracking-wider text-accent-bright/85 font-mono px-2 py-1 flex items-center justify-between">
+                <span>Saved Accounts</span>
                 <button
-                  v-if="accounts.length > 1"
-                  class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-400 p-1 text-xs transition"
-                  title="Remove account"
-                  @click.stop="removeAccount(acc.uuid)"
+                  type="button"
+                  class="text-accent-bright hover:text-white font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  @click="addAccount"
+                  title="Sign in with another Microsoft account"
                 >
-                  ✕
+                  <span>+ Add</span>
+                </button>
+              </div>
+
+              <div class="flex flex-col gap-1 max-h-48 overflow-y-auto pr-0.5 mt-1">
+                <div
+                  v-for="acc in accounts"
+                  :key="acc.uuid"
+                  class="flex items-center gap-2 px-2 py-1.5 rounded-xl cursor-pointer transition-all group border"
+                  :class="acc.uuid === session?.uuid ? 'bg-accent/15 border-accent/35 text-white' : 'border-transparent hover:bg-white/10 hover:border-white/15 text-slate-300'"
+                  @click="switchAccount(acc.uuid)"
+                >
+                  <div class="w-6 h-6 rounded-lg bg-well/80 border border-white/15 flex items-center justify-center font-bold text-[10px] text-accent-bright overflow-hidden shrink-0">
+                    {{ acc.username.charAt(0).toUpperCase() }}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-xs font-semibold text-white truncate">{{ acc.username }}</div>
+                  </div>
+                  <span v-if="acc.uuid === session?.uuid" class="text-accent-bright text-xs font-bold shrink-0">✓</span>
+                  <button
+                    v-if="accounts.length > 1"
+                    type="button"
+                    class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-400 p-1 text-xs transition cursor-pointer"
+                    title="Remove account"
+                    @click.stop="removeAccount(acc.uuid)"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between px-2">
+                <button
+                  type="button"
+                  class="text-[11px] font-semibold text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                  @click="onLogout"
+                >
+                  Sign out
                 </button>
               </div>
             </div>
-
-            <div class="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between px-1">
-              <button
-                class="text-[11px] font-semibold text-slate-400 hover:text-red-400 transition-colors"
-                @click="onLogout"
-              >
-                Sign out
-              </button>
-            </div>
-          </div>
+          </transition>
         </div>
       </aside>
 
 
-      <!-- Main view with theme-aware gradient and consistent dynamic ambient radial glow -->
+      <!-- Main view over ambient backdrop (kept free of opaque fill so glass cards blur live) -->
       <main
-        class="relative flex-1 min-w-0 flex flex-col bg-gradient-to-br from-card/85 via-bg to-well overflow-hidden"
+        class="z-workspace-pane-right relative flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden"
       >
-        <!-- Animated Background & Wallpaper Engine Layer -->
-        <ZirconBackground :game-running="Boolean(gameStatus?.running)" />
 
         <!-- Non-intrusive Explorer Mode Welcome Banner -->
         <div
@@ -266,40 +271,55 @@
         </div>
 
         <div class="relative z-10 flex-1 min-h-0 overflow-hidden">
-          <KeepAlive>
-            <ServersView
-              v-if="view === 'servers'"
-              :session="session"
-              :game-status="gameStatus"
-              :deep-link-address="deepLinkAddress"
-              :deep-link-server="deepLinkServer"
-              @launching="onLaunching"
-              @stopped="onStopped"
-              @error="onLaunchError"
-              @request-auth="onRequestAuth"
-            />
-            <OfflineView
-              v-else-if="view === 'offline'"
-              :session="session"
-              :deep-link-code="deepLinkCode"
-              @launching="onLaunching"
-              @stopped="onStopped"
-              @error="onLaunchError"
-              @request-auth="onRequestAuth"
-            />
-            <MissionControlView
-              v-else-if="view === 'mission_control'"
-              :game-status="gameStatus"
-              :session="session"
-              @stopped="onStopped"
-            />
-            <SkinsView
-              v-else-if="view === 'skins'"
-              :session="session"
-              @request-auth="onRequestAuth"
-            />
-            <SettingsView v-else-if="view === 'settings'" />
-          </KeepAlive>
+          <ServersView
+            v-if="mountedViews.servers"
+            v-show="isViewVisible('servers')"
+            class="z-view-stage"
+            :class="viewStageClass('servers')"
+            :session="session"
+            :game-status="gameStatus"
+            :deep-link-address="deepLinkAddress"
+            :deep-link-server="deepLinkServer"
+            @launching="onLaunching"
+            @stopped="onStopped"
+            @error="onLaunchError"
+            @request-auth="onRequestAuth"
+          />
+          <OfflineView
+            v-if="mountedViews.offline"
+            v-show="isViewVisible('offline')"
+            class="z-view-stage"
+            :class="viewStageClass('offline')"
+            :session="session"
+            :deep-link-code="deepLinkCode"
+            @launching="onLaunching"
+            @stopped="onStopped"
+            @error="onLaunchError"
+            @request-auth="onRequestAuth"
+          />
+          <MissionControlView
+            v-if="mountedViews.mission_control"
+            v-show="isViewVisible('mission_control')"
+            class="z-view-stage"
+            :class="viewStageClass('mission_control')"
+            :game-status="gameStatus"
+            :session="session"
+            @stopped="onStopped"
+          />
+          <SkinsView
+            v-if="mountedViews.skins"
+            v-show="isViewVisible('skins')"
+            class="z-view-stage"
+            :class="viewStageClass('skins')"
+            :session="session"
+            @request-auth="onRequestAuth"
+          />
+          <SettingsView
+            v-if="mountedViews.settings"
+            v-show="isViewVisible('settings')"
+            class="z-view-stage"
+            :class="viewStageClass('settings')"
+          />
         </div>
         <StatusBar
           :status="statusText"
@@ -311,40 +331,50 @@
 
     <!-- Host-key rotation dialog (TOFU): the server presents a different
          Ed25519 key than the one pinned on first contact. -->
-    <div
-      v-if="keyPrompt"
-      class="absolute inset-0 z-40 bg-[#070b0f]/85 backdrop-blur-md flex items-center justify-center p-4"
-      @click.self="respondKeyPrompt(false)"
-    >
-      <div class="z-card w-full max-w-[480px] p-6 overflow-hidden shadow-2xl relative border border-red-500/40 rounded-2xl bg-[#0e1622]">
-        <h3 class="text-white font-bold text-base mb-1 text-red-400">Server identity changed!</h3>
-        <p class="text-slate-300 text-sm mb-3">
-          <span class="text-red-400 font-semibold">{{ keyPrompt.serverAddress }}</span>
-          is presenting a <span class="text-white font-semibold">new security key</span>.
-          This happens after a server reinstall — or when the server was
-          replaced or is being intercepted.
-        </p>
-        <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-3.5 mb-4 font-mono text-[11px] leading-relaxed break-all shadow-inner">
-          <div class="text-slate-400 mb-0.5 font-sans font-semibold text-xs">Previous key:</div>
-          <div class="text-slate-300">{{ keyPrompt.oldFingerprint }}</div>
-          <div class="text-slate-400 mt-2.5 mb-0.5 font-sans font-semibold text-xs">New key:</div>
-          <div class="text-red-400 font-bold">{{ keyPrompt.newFingerprint }}</div>
-        </div>
-        <p class="text-slate-400 text-xs mb-4">
-          Only trust the new key if you know the server was legitimately
-          reinstalled. Rejecting cancels the launch.
-        </p>
-        <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-800/80">
-          <button class="z-btn-ghost text-xs px-4 py-2 rounded-xl font-semibold border border-slate-700/80 hover:border-slate-600 hover:text-white" @click="respondKeyPrompt(false)">Reject</button>
-          <button class="z-btn-danger text-xs font-bold px-5 py-2 rounded-xl shadow-md hover:shadow-red-500/25" @click="respondKeyPrompt(true)">Trust New Key</button>
+    <Transition name="z-stage-overlay">
+      <div
+        v-if="keyPrompt"
+        class="z-modal-backdrop z-40"
+        @click.self="respondKeyPrompt(false)"
+      >
+        <div class="z-stage-card z-modal-dialog max-w-[480px] p-6 border-rose-500/40">
+          <h3 class="font-bold text-base mb-1 text-rose-400">Server identity changed!</h3>
+          <p class="text-slate-300 text-sm mb-3">
+            <span class="text-rose-400 font-semibold">{{ keyPrompt.serverAddress }}</span>
+            is presenting a <span class="text-white font-semibold">new security key</span>.
+            This happens after a server reinstall — or when the server was
+            replaced or is being intercepted.
+          </p>
+          <div class="z-well rounded-xl p-3.5 mb-4 font-mono text-[11px] leading-relaxed break-all">
+            <div class="text-slate-400 mb-0.5 font-sans font-semibold text-xs">Previous key:</div>
+            <div class="text-slate-300">{{ keyPrompt.oldFingerprint }}</div>
+            <div class="text-slate-400 mt-2.5 mb-0.5 font-sans font-semibold text-xs">New key:</div>
+            <div class="text-rose-400 font-bold">{{ keyPrompt.newFingerprint }}</div>
+          </div>
+          <p class="text-slate-400 text-xs mb-4">
+            Only trust the new key if you know the server was legitimately
+            reinstalled. Rejecting cancels the launch.
+          </p>
+          <div class="flex justify-end gap-2.5 pt-4 border-t border-white/10">
+            <button class="z-btn-ghost text-xs px-4 py-2 rounded-xl font-semibold border border-white/15 hover:text-white" @click="respondKeyPrompt(false)">Reject</button>
+            <button class="z-btn-danger text-xs font-bold px-5 py-2 rounded-xl shadow-md hover:shadow-rose-500/25" @click="respondKeyPrompt(true)">Trust New Key</button>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
+
+    <ZirkyChatWidget
+      :enabled="zirkyEnabled"
+      :configured="zirkyConfigured"
+      :context-label="`Launcher · ${activeTab || 'servers'}`"
+      :on-send="handleZirkyChat"
+      @open-settings="openZirkySettings"
+    />
   </div>
 </template>
 
 <script setup>
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import LoginOverlay from './components/LoginOverlay.vue';
 import LaunchOverlay from './components/LaunchOverlay.vue'; // Modern launch progress overlay
@@ -363,11 +393,67 @@ const CrashReportModal = defineAsyncComponent(() => import('./components/CrashRe
 const EulaModal = defineAsyncComponent(() => import('./components/EulaModal.vue'));
 import ZirconBackground from './components/ZirconBackground.vue';
 
-import { api, createDefaultSteveDataUrl, onDeepLinkAddServer, onDeepLinkJoin, onDeepLinkJoinRequest, onGameCrashed, onGameOutput, onGameStatus, onGameWindowReady, onLaunchProgress, onLaunchStatus, onServerKeyMismatch, onShaderRequest, onServerPacksRequest, onSkinUpdated, skinFaceDataUrl } from './lib/api';
+import { api, createDefaultSteveDataUrl, onDeepLinkAddServer, onDeepLinkJoin, onDeepLinkJoinRequest, onGameCrashed, onGameOutput, onGameStatus, onGameWindowReady, onLaunchProgress, onLaunchStatus, onServerKeyMismatch, onShaderRequest, onServerPacksRequest, onSkinUpdated, renderHeadIsometric3D } from './lib/api';
 import { check as checkUpdate } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme } from './lib/theme';
+import { applyAccessibilitySettings } from './lib/accessibility';
+import { invoke } from '@tauri-apps/api/core';
+import { ZirkyChatWidget } from '@zircon/ui';
 import zirconTitle from './assets/zircon-title.svg';
+
+const zirkyEnabled = ref(true);
+const zirkyConfigured = ref(false);
+
+async function refreshZirkyState() {
+  try {
+    const cfg = await invoke('zirky_get_config');
+    zirkyEnabled.value = cfg.enabled !== false;
+    zirkyConfigured.value =
+      cfg.provider === 'ollama' ||
+      cfg.provider === 'lmstudio' ||
+      Boolean(cfg.hasApiKey) ||
+      Boolean(cfg.hasOpenaiOauth);
+  } catch {
+    /* ignore */
+  }
+}
+
+function openZirkySettings(focus) {
+  activeTab.value = 'settings';
+  setTimeout(() => {
+    window.dispatchEvent(new CustomEvent('zircon:focus-zirky', { detail: { focus } }));
+  }, 60);
+}
+
+onMounted(() => {
+  refreshZirkyState();
+  window.addEventListener('zircon:zirky-updated', refreshZirkyState);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('zircon:zirky-updated', refreshZirkyState);
+});
+
+async function handleZirkyChat(history) {
+  const res = await invoke('zirky_chat', {
+    messages: history,
+    context: {
+      app: 'zircon-launcher',
+      activeView: activeTab.value || 'servers',
+    },
+  });
+  for (const act of res.uiActions || []) {
+    if (act.kind === 'apply_settings' && act.payload) {
+      applyTheme(act.payload);
+      applyAccessibilitySettings(act.payload);
+    }
+  }
+  return {
+    reply: res.reply,
+    toolEvents: res.toolEvents,
+  };
+}
 
 function openDiscordLink() {
   if (api && typeof api.openBrowserUrl === 'function') {
@@ -445,7 +531,118 @@ const navItems = [
 const queryView = typeof window !== 'undefined' && typeof URLSearchParams !== 'undefined'
   ? new URLSearchParams(window.location.search).get('view')
   : null;
-const view = ref(queryView || 'servers');
+const initialViewKey = queryView || 'servers';
+const view = ref(initialViewKey);
+const displayedView = ref(initialViewKey);
+const mountedViews = reactive({
+  servers: initialViewKey === 'servers',
+  offline: initialViewKey === 'offline',
+  mission_control: initialViewKey === 'mission_control',
+  skins: initialViewKey === 'skins',
+  settings: initialViewKey === 'settings',
+});
+const leavingViews = reactive({});
+const enteringViews = reactive({});
+const leaveTimers = {};
+const enterTimers = {};
+const enterRafs = {};
+let pendingEnterTimer = null;
+let switchSeq = 0;
+
+function isViewVisible(key) {
+  return displayedView.value === key || Boolean(leavingViews[key]);
+}
+
+function viewStageClass(key) {
+  if (leavingViews[key]) return 'is-leaving';
+  if (displayedView.value === key) {
+    if (enteringViews[key] === 'from') return 'is-entering-from';
+    if (enteringViews[key] === 'active') return 'is-entering';
+  }
+  return '';
+}
+
+function clearViewEnter(key) {
+  if (enterTimers[key]) {
+    clearTimeout(enterTimers[key]);
+    delete enterTimers[key];
+  }
+  if (enterRafs[key]) {
+    cancelAnimationFrame(enterRafs[key][0]);
+    cancelAnimationFrame(enterRafs[key][1]);
+    delete enterRafs[key];
+  }
+  delete enteringViews[key];
+}
+
+function clearViewLeave(key) {
+  if (leaveTimers[key]) {
+    clearTimeout(leaveTimers[key]);
+    delete leaveTimers[key];
+  }
+  delete leavingViews[key];
+}
+
+function startViewEnter(key) {
+  clearViewLeave(key);
+  clearViewEnter(key);
+  displayedView.value = key;
+  enteringViews[key] = 'from';
+
+  nextTick(() => {
+    const r1 = requestAnimationFrame(() => {
+      const r2 = requestAnimationFrame(() => {
+        if (displayedView.value === key && view.value === key) {
+          enteringViews[key] = 'active';
+        }
+      });
+      enterRafs[key] = [r1, r2];
+    });
+    enterRafs[key] = [r1, 0];
+  });
+
+  enterTimers[key] = setTimeout(() => {
+    if (enteringViews[key] === 'active') {
+      delete enteringViews[key];
+    }
+    delete enterTimers[key];
+  }, 1500);
+}
+
+watch(view, (next, prev) => {
+  if (!next || next === prev) return;
+  mountedViews[next] = true;
+  const seq = ++switchSeq;
+
+  if (pendingEnterTimer) {
+    clearTimeout(pendingEnterTimer);
+    pendingEnterTimer = null;
+  }
+
+  const currentlyShown = displayedView.value;
+  if (currentlyShown && currentlyShown !== next) {
+    clearViewEnter(currentlyShown);
+    displayedView.value = null;
+    leavingViews[currentlyShown] = true;
+    if (leaveTimers[currentlyShown]) clearTimeout(leaveTimers[currentlyShown]);
+    leaveTimers[currentlyShown] = setTimeout(() => {
+      delete leavingViews[currentlyShown];
+      delete leaveTimers[currentlyShown];
+    }, 960);
+  }
+
+  const anyLeaving = Object.keys(leavingViews).some((k) => k !== next && leavingViews[k]);
+  if (anyLeaving) {
+    // Wait until every leaving piece finishes clearing 125vw offscreen before entering the new view
+    pendingEnterTimer = setTimeout(() => {
+      pendingEnterTimer = null;
+      if (seq !== switchSeq) return;
+      startViewEnter(next);
+    }, 960);
+  } else {
+    startViewEnter(next);
+  }
+});
 const session = ref(null);
 const authChecking = ref(true);
 const avatarUrl = ref('');
@@ -475,6 +672,18 @@ const showEulaModal = ref(false);
 const showLoginModal = ref(false);
 const loginModalTitle = ref('');
 const loginModalReason = ref('');
+
+const workspaceParted = computed(() =>
+  Boolean(
+    launchModalActive.value ||
+      showLoginModal.value ||
+      showOnboardingWelcomeModal.value ||
+      showAppMigrationModal.value ||
+      showCrashReportModal.value ||
+      showEulaModal.value ||
+      keyPrompt.value
+  )
+);
 let pendingPostLoginAction = null;
 const explorerBannerDismissed = ref(
   typeof localStorage !== 'undefined' ? localStorage.getItem('zircon_explorer_banner_dismissed') === 'true' : false
@@ -575,6 +784,13 @@ onMounted(async () => {
   });
 
   window.addEventListener('click', onWindowClick);
+  // Warm async view chunks in the background so tab switches never stall waiting on chunk download
+  setTimeout(() => {
+    import('./views/OfflineView.vue').catch(() => {});
+    import('./views/SkinsView.vue').catch(() => {});
+    import('./views/MissionControlView.vue').catch(() => {});
+    import('./views/SettingsView.vue').catch(() => {});
+  }, 250);
   try {
 
     gameStatus.value = await api.getGameStatus();
@@ -757,15 +973,9 @@ onBeforeUnmount(() => {
 
 async function refreshAvatar() {
   try {
-    avatarUrl.value = (await api.getSkinHeadIcon()) || '';
-    if (avatarUrl.value) return;
-  } catch {
-    avatarUrl.value = '';
-  }
-  try {
     const active = await api.getActiveSkin();
     if (active?.dataUrl) {
-      avatarUrl.value = (await skinFaceDataUrl(active.dataUrl)) || '';
+      avatarUrl.value = (await renderHeadIsometric3D(active.dataUrl)) || '';
       if (avatarUrl.value) return;
     }
   } catch {
@@ -773,7 +983,13 @@ async function refreshAvatar() {
   }
   try {
     const def = createDefaultSteveDataUrl();
-    avatarUrl.value = (await skinFaceDataUrl(def)) || '';
+    avatarUrl.value = (await renderHeadIsometric3D(def)) || '';
+    if (avatarUrl.value) return;
+  } catch {
+    // fallback
+  }
+  try {
+    avatarUrl.value = (await api.getSkinHeadIcon()) || '';
   } catch {
     avatarUrl.value = '';
   }
@@ -1016,5 +1232,12 @@ function onLaunchError(err) {
 <style scoped>
 .image-render-pixel {
   image-rendering: pixelated;
+}
+
+/* DexPad Backlit Active Sidebar Pill */
+.z-nav-active {
+  background: var(--selected-surface);
+  border: 1px solid rgba(var(--color-accent-comma, 71, 210, 201), 0.55);
+  box-shadow: var(--selected-shadow);
 }
 </style>

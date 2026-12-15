@@ -1,12 +1,12 @@
 <template>
-  <div class="h-full flex flex-col overflow-hidden transition-all duration-150" :class="activeTab === 'studio' ? 'p-2.5' : 'p-5'">
+  <div class="z-stagger-scope h-full flex flex-col overflow-hidden transition-all duration-150" :class="[activeTab === 'studio' ? 'p-2.5' : 'p-5', { 'is-staggering': staggerActive }]">
     <!-- Top Navigation & Controls Bar -->
-    <div class="flex items-center justify-between flex-wrap gap-2.5 shrink-0" :class="activeTab === 'studio' ? 'mb-2' : 'mb-4'">
+    <div class="z-piece-top flex items-center justify-between flex-wrap gap-2.5 shrink-0" :class="activeTab === 'studio' ? 'mb-2' : 'mb-4'">
       <!-- Segmented Tab Switcher -->
-      <div class="z-segmented-track">
+      <div class="z-segmented-track p-1">
         <button
           type="button"
-          class="z-segmented-pill"
+          class="z-segmented-pill cursor-pointer"
           :class="{ 'active': activeTab === 'saved' }"
           @click="activeTab = 'saved'"
         >
@@ -14,7 +14,7 @@
         </button>
         <button
           type="button"
-          class="z-segmented-pill"
+          class="z-segmented-pill cursor-pointer"
           :class="{ 'active': activeTab === 'library' }"
           @click="onSelectLibraryTab"
         >
@@ -22,7 +22,7 @@
         </button>
         <button
           type="button"
-          class="z-segmented-pill"
+          class="z-segmented-pill cursor-pointer"
           :class="{ 'active': activeTab === 'capes' }"
           @click="onSelectCapesTab"
         >
@@ -30,7 +30,7 @@
         </button>
         <button
           type="button"
-          class="z-segmented-pill"
+          class="z-segmented-pill cursor-pointer"
           :class="{ 'active': activeTab === 'studio' }"
           @click="openStudio(selectedSkin)"
         >
@@ -39,7 +39,7 @@
         <button
           v-if="ENABLE_AI_STUDIO"
           type="button"
-          class="z-segmented-pill"
+          class="z-segmented-pill cursor-pointer"
           :class="{ 'active': activeTab === 'ai' }"
           @click="activeTab = 'ai'"
         >
@@ -50,10 +50,11 @@
       <div class="flex items-center gap-2">
         <button
           v-if="activeTab === 'saved'"
-          class="z-btn-ghost text-xs px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 border border-slate-700 hover:border-cyan-400 hover:text-cyan-300"
+          type="button"
+          class="z-btn-ghost text-xs px-3.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 border border-white/12 bg-white/5 hover:border-accent/45 hover:text-accent-bright cursor-pointer"
           @click="openStudioNew"
         >
-          <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="w-3.5 h-3.5 text-accent-bright" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 5v14M5 12h14" />
           </svg>
           {{ $t('skins.create_studio') }}
@@ -61,7 +62,8 @@
 
         <button
           v-if="activeTab === 'saved'"
-          class="z-btn-accent text-xs px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 shadow-sm hover:shadow-cyan-500/25"
+          type="button"
+          class="z-btn-accent text-xs px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
           @click="addSkin"
         >
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -73,27 +75,28 @@
 
         <button
           v-if="activeTab === 'saved' || activeTab === 'library'"
-          class="z-btn-ghost text-xs px-2.5 py-1.5 rounded-xl font-semibold"
+          type="button"
+          class="z-btn-ghost text-xs px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 text-slate-300 hover:text-white cursor-pointer"
           :title="activeTab === 'saved' ? $t('skins.refresh_saved_tooltip') : $t('skins.refresh_library_tooltip')"
           @click="activeTab === 'saved' ? refreshGallery() : reloadCurrentCommunityPage()"
         >
-          <svg class="w-3.5 h-3.5 text-slate-400 hover:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
           </svg>
         </button>
       </div>
     </div>
 
-    <!-- TAB 4: AI SKIN STUDIO (Dedicated First-Class Tab) -->
-    <div v-if="ENABLE_AI_STUDIO && activeTab === 'ai'" class="flex-1 min-h-0">
+    <!-- TAB 4: AI SKIN STUDIO -->
+    <div v-if="ENABLE_AI_STUDIO && activeTab === 'ai'" class="z-piece-bottom flex-1 min-h-0">
       <SkinAiStudio
         @edit-in-studio="onAiConceptSelected"
         @skin-saved="refreshGallery"
       />
     </div>
 
-    <!-- TAB 3: PAINT STUDIO (Full Width & Height Workspace) -->
-    <div v-else-if="activeTab === 'studio'" class="flex-1 min-h-0">
+    <!-- TAB 3: PAINT STUDIO -->
+    <div v-if="activeTab === 'studio'" class="z-piece-bottom flex-1 min-h-0">
       <SkinStudio
         :studio="studioInstance"
         :session="session"
@@ -103,68 +106,101 @@
       />
     </div>
 
-    <!-- GALLERY VIEWS: SAVED SKINS & BROWSE LIBRARY (Split with 3D Preview Card on Left) -->
-    <div v-else class="flex-1 min-h-0 flex gap-5 overflow-hidden">
-      <!-- Left: 3D Preview + Actions Card -->
-      <div class="w-[340px] min-w-[310px] z-card flex flex-col p-3.5 bg-[#0e1622]/90 border border-slate-800/80 rounded-2xl shrink-0">
-        <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">{{ $t('skins.preview_title') }}</span>
+    <!-- PERSISTENT 3D STAGE + RIGHT GALLERY TABS (v-show avoids WebGL teardown flicker) -->
+    <div
+      v-show="activeTab !== 'studio' && activeTab !== 'ai'"
+      class="z-scroll-pane flex-1 min-h-0 flex gap-5 overflow-hidden"
+    >
+      <!-- Left: Specular 3D Character Stage & Actions -->
+      <div class="z-piece-left w-[320px] xl:w-[340px] z-card flex flex-col p-3.5 shrink-0">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {{ $t('skins.preview_title') }}
+            </div>
+            <div class="text-xs font-bold text-white truncate mt-0.5">
+              {{ selectedSkin?.label || 'Active Skin' }}
+            </div>
           </div>
           <span
             v-if="selectedSkin?.isActive"
-            class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-[0_0_8px_rgba(71,210,201,0.25)] shrink-0"
+            class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-accent/15 text-accent-bright border border-accent/40 shadow-[0_0_10px_var(--color-accent-glow)] shrink-0"
           >
             {{ $t('skins.active_badge') }}
           </span>
         </div>
 
-        <!-- 3D Canvas Container -->
-        <div class="flex-1 min-h-0 rounded-xl overflow-hidden bg-[#070b10] border border-slate-800/80 relative shadow-inner">
+        <!-- 3D Canvas Pedestal Container (fixed flex space; status notice overlaid to avoid height-shift resizes) -->
+        <div
+          class="flex-1 min-h-0 rounded-2xl overflow-hidden border border-white/10 relative shadow-inner"
+          style="background: radial-gradient(circle at 50% 82%, rgba(var(--color-accent-comma, 71, 210, 201), 0.16), transparent 62%), rgb(var(--color-well-rgb, 7 11 16) / 0.58);"
+        >
           <Player3DPreview ref="previewRef" :image-uri="previewUrl" :variant="variant" :cape-uri="activeCapeUrl" />
+
+          <!-- Subtle non-reflowing feedback toast inside stage -->
+          <transition name="fade-fast">
+            <div
+              v-if="statusText"
+              class="pointer-events-none absolute bottom-2.5 inset-x-2.5 z-10 px-3 py-1.5 rounded-xl bg-black/65 backdrop-blur-md border border-white/15 text-center text-[11px] font-medium text-slate-200 shadow-lg"
+            >
+              {{ statusText }}
+            </div>
+          </transition>
         </div>
 
-        <!-- Controls below Preview -->
-        <div class="mt-3 flex flex-col gap-2.5">
-          <div class="flex items-center justify-between gap-3 bg-[#0a0f16] p-2.5 rounded-xl border border-slate-800/70">
+        <!-- Controls below 3D Stage -->
+        <div class="mt-3 flex flex-col gap-2">
+          <!-- Arm Model Pill Toggle -->
+          <div class="flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl z-well">
             <span class="text-xs font-semibold text-slate-300">{{ $t('skins.model_type') }}</span>
-            <select
-              v-model="variant"
-              class="z-input !w-auto text-xs font-semibold py-1 px-2.5 bg-[#121c27] border-slate-700 rounded-lg"
-              @change="onVariantChange"
-            >
-              <option value="classic">{{ $t('skins.model_classic') }}</option>
-              <option value="slim">{{ $t('skins.model_slim') }}</option>
-            </select>
+            <div class="z-segmented-track p-0.5">
+              <button
+                type="button"
+                class="z-segmented-pill text-[11px] px-2.5 py-1 cursor-pointer"
+                :class="{ 'active': variant === 'classic' }"
+                @click="selectVariant('classic')"
+              >
+                {{ $t('skins.model_classic') }}
+              </button>
+              <button
+                type="button"
+                class="z-segmented-pill text-[11px] px-2.5 py-1 cursor-pointer"
+                :class="{ 'active': variant === 'slim' }"
+                @click="selectVariant('slim')"
+              >
+                {{ $t('skins.model_slim') }}
+              </button>
+            </div>
           </div>
 
-          <!-- Apply & Sync Button -->
+          <!-- Primary Apply & Sync CTA -->
           <button
-            class="z-btn-accent w-full py-2.5 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg hover:shadow-cyan-500/25 transition-all"
+            type="button"
+            class="z-btn-accent w-full py-2.5 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
             :disabled="saving || !previewUrl"
             @click="saveAction"
           >
             <svg v-if="!saving" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <polyline points="20 6 9 17 4 12" />
             </svg>
-            <span v-if="saving" class="inline-block w-3.5 h-3.5 border-2 border-[#022623] border-t-transparent rounded-full animate-spin"></span>
+            <span v-if="saving" class="inline-block w-3.5 h-3.5 border-2 border-accent-ink border-t-transparent rounded-full animate-spin"></span>
             {{
               saving
                 ? (session?.username ? $t('skins.applying_sync') : $t('skins.applying'))
                 : (selectedSkin?.isActive
-                    ? (session?.username ? $t('skins.update_sync') : $t('skins.update_sync'))
+                    ? $t('skins.update_sync')
                     : (session?.username ? $t('skins.apply_sync') : $t('skins.apply_active')))
             }}
           </button>
 
-          <!-- Sign in to Sync to Mojang prompt for guests -->
+          <!-- Guest Mojang Sync Link -->
           <button
             v-if="!session && previewUrl"
             type="button"
-            class="w-full text-center text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold py-1 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+            class="w-full text-center text-[11px] text-accent-bright hover:text-white font-semibold py-1 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
             @click="emit('request-auth', { title: 'Sign in to Sync Skin', reason: 'Sign in with your Microsoft account to upload and wear this custom skin on official Minecraft servers.', action: () => saveAction() })"
           >
-            <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" y1="3" x2="12" y2="15" />
@@ -172,427 +208,427 @@
             <span>Sign in to wear on Minecraft</span>
           </button>
 
-          <!-- Edit in Paint Studio Button -->
-          <button
-            class="z-btn-ghost w-full py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 border border-slate-700/70 hover:border-cyan-400 hover:text-cyan-300 transition-colors"
-            @click="openStudio(selectedSkin)"
-          >
-            <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-            </svg>
-            {{ $t('skins.edit_studio') }}
-          </button>
+          <!-- Secondary Studio & Library Actions -->
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="flex-1 py-2 px-3 text-xs font-semibold rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:text-accent-bright text-slate-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              @click="openStudio(selectedSkin)"
+            >
+              <svg class="w-3.5 h-3.5 text-accent-bright" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+              </svg>
+              <span>{{ $t('skins.edit_studio') }}</span>
+            </button>
 
-          <!-- Save Library/Cloned Skin to Gallery Button -->
+            <button
+              v-if="canDelete"
+              type="button"
+              class="px-3 py-2 text-xs font-semibold rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 hover:border-rose-400/50 transition-all cursor-pointer"
+              :title="$t('skins.delete_saved')"
+              @click="deleteAction"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          </div>
+
           <button
             v-if="selectedSkin?.isLibrary"
-            class="z-btn-ghost w-full py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5"
+            type="button"
+            class="w-full py-2 px-3 text-xs font-semibold rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:text-accent-bright text-slate-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             @click="saveLibrarySkinToGallery"
           >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="w-3.5 h-3.5 text-accent-bright" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
               <polyline points="17 21 17 13 7 13 7 21" />
               <polyline points="7 3 7 8 15 8" />
             </svg>
             {{ $t('skins.save_my_skins') }}
           </button>
-
-          <!-- Delete History Skin Button -->
-          <button
-            v-if="canDelete"
-            class="z-btn-danger w-full py-1.5 px-3 text-xs font-semibold rounded-xl"
-            @click="deleteAction"
-          >
-            {{ $t('skins.delete_saved') }}
-          </button>
-        </div>
-
-        <!-- Status Notice -->
-        <p v-if="statusText" class="mt-2 text-center text-[11px] font-medium text-slate-400 min-h-[18px]">
-          {{ statusText }}
-        </p>
-      </div>
-
-      <!-- Right: Tabs + Skins Grid -->
-      <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
-
-      <!-- TAB 1: SAVED SKINS -->
-      <div v-if="activeTab === 'saved'" class="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
-        <div class="grid grid-cols-2 lg:grid-cols-3 gap-5 p-1">
-          <!-- Add Skin Tile -->
-          <button
-            class="zircon-drop-zone p-5 text-center transition-all flex flex-col items-center justify-center min-h-[220px] gap-3 cursor-pointer group rounded-2xl"
-            :title="$t('skins.import_tooltip')"
-            @click="addSkin"
-          >
-            <div class="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-300 group-hover:scale-110 transition-transform shadow-[0_0_16px_rgba(71,210,201,0.18)]">
-              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-            </div>
-            <div class="text-xs font-bold text-cyan-300">{{ $t('skins.import_custom_skin') }}</div>
-            <span class="text-[10px] text-slate-500 font-mono">{{ $t('skins.png_dimensions') }}</span>
-          </button>
-
-          <!-- Skin Tiles with 3D Isometric Previews -->
-          <div
-            v-for="skin in skins"
-            :key="skin.id"
-            class="relative z-card p-3.5 flex flex-col justify-between cursor-pointer transition-all duration-200 group rounded-2xl min-h-[220px]"
-            :class="
-              isSelected(skin)
-                ? 'border-cyan-400 ring-2 ring-cyan-400/80 shadow-[0_0_24px_rgba(71,210,201,0.35)]'
-                : 'border-white/10 hover:border-cyan-400/50'
-            "
-            @click="selectSkin(skin)"
-          >
-            <!-- Top Status Badge -->
-            <div class="flex items-center justify-between mb-2">
-              <span
-                v-if="skin.isActive"
-                class="text-[9px] font-black text-accent-ink bg-gradient-to-r from-accent-bright to-accent rounded px-2 py-0.5 shadow-[0_0_8px_var(--color-accent-glow)]"
-              >
-                {{ $t('skins.badge_active') }}
-              </span>
-              <span
-                v-else-if="skin.isPreset"
-                class="text-[9px] font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 rounded px-1.5 py-0.5"
-              >
-                {{ $t('skins.badge_default') }}
-              </span>
-              <span
-                v-else
-                class="text-[9px] font-mono text-slate-500 uppercase px-1.5 py-0.5 bg-slate-900 rounded border border-slate-800"
-              >
-                {{ skin.variant || 'classic' }}
-              </span>
-
-              <div class="flex items-center gap-1">
-                <button
-                  class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-cyan-300 p-0.5 rounded transition-opacity"
-                  :title="$t('skins.edit_studio')"
-                  @click.stop="openStudio(skin)"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-                  </svg>
-                </button>
-
-                <button
-                  v-if="!skin.isActive && skin.filename"
-                  class="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400 p-0.5 rounded transition-opacity"
-                  :title="$t('skins.delete_skin_tooltip')"
-                  @click.stop="deleteSingleSkin(skin)"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <!-- 3D Isometric Character Preview Box -->
-            <div class="bg-[#070b10] rounded-xl p-2 mb-2.5 border border-slate-800/80 flex items-center justify-center min-h-[135px]">
-              <img
-                :src="skin.renderUrl || skin.dataUrl"
-                class="h-32 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
-                alt=""
-              />
-            </div>
-
-            <!-- Skin Name & Inline Rename -->
-            <div class="flex items-center justify-between min-h-[26px]">
-              <!-- Editing Input -->
-              <div
-                v-if="editingSkinId === skin.id"
-                class="flex items-center gap-1 w-full"
-                @click.stop
-              >
-                <input
-                  :id="`skin-rename-${skin.id}`"
-                  v-model="editingName"
-                  class="z-input !py-0.5 !px-1.5 text-xs font-bold w-full bg-[#162232] border-cyan-500/70 focus:ring-1 focus:ring-cyan-400"
-                  placeholder="skin_name.png"
-                  @keyup.enter="saveRename(skin)"
-                  @keyup.esc="cancelRename"
-                  @blur="saveRename(skin)"
-                />
-              </div>
-
-              <!-- Static Display with Edit Trigger -->
-              <div
-                v-else
-                class="flex items-center justify-between w-full group/name gap-1"
-                :title="'Click to rename ' + skin.label"
-                @click.stop="startRename(skin)"
-              >
-                <div class="text-xs font-bold text-white truncate flex-1 min-w-0 group-hover/name:text-cyan-300 transition-colors">
-                  {{ skin.label }}
-                </div>
-                <button
-                  v-if="!skin.isPreset"
-                  class="opacity-0 group-hover/name:opacity-100 text-slate-400 hover:text-cyan-300 p-0.5 rounded transition-opacity shrink-0"
-                  :title="$t('skins.rename_tooltip')"
-                >
-                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="skins.length === 0" class="text-slate-500 text-sm py-12 text-center flex flex-col items-center gap-3">
-          <div class="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
-            </svg>
-          </div>
-          <div class="text-white font-bold text-sm">{{ $t('skins.no_saved_title') }}</div>
-          <div class="text-slate-400 text-xs max-w-xs">
-            {{ $t('skins.no_saved_desc') }}
-          </div>
         </div>
       </div>
 
-      <!-- TAB 2: BROWSE LIBRARY (Clone by Username & Community Skins) -->
-      <div v-else-if="activeTab === 'library'" class="flex-1 min-h-0 overflow-y-auto pr-2 pb-2 flex flex-col gap-5">
-        <!-- 1. Clone by Minecraft Username -->
-        <div class="bg-[#070b10] border border-slate-800/90 rounded-2xl p-5 shadow-inner">
-          <div class="z-section mb-1 text-white font-bold text-sm">{{ $t('skins.clone_title') }}</div>
-          <p class="text-xs text-slate-400 mb-3.5 leading-relaxed">
-            {{ $t('skins.clone_desc') }}
-          </p>
-          <div class="flex gap-3">
-            <input
-              v-model="cloneUsername"
-              class="z-input flex-1 text-xs py-2 px-3"
-              :placeholder="$t('skins.clone_placeholder')"
-              @keydown.enter="cloneSkinByUsername"
-            />
-            <button
-              class="z-btn-accent text-xs px-5 py-2 rounded-xl font-bold shrink-0 shadow-md hover:shadow-cyan-500/25"
-              :disabled="cloning || !cloneUsername.trim()"
-              @click="cloneSkinByUsername"
-            >
-              <span v-if="cloning" class="inline-flex items-center gap-1.5">
-                <span class="inline-block w-3 h-3 border-2 border-[#022623] border-t-transparent rounded-full animate-spin"></span>
-                {{ $t('skins.fetching') }}
-              </span>
-              <span v-else>{{ $t('skins.grab_skin') }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- 2. Community Skin Library from MineSkin V2 -->
-        <div class="bg-[#070b10] border border-slate-800/90 rounded-2xl p-5 shadow-inner">
-          <div class="flex items-center justify-between mb-4 flex-wrap gap-2.5">
-            <div>
-              <div class="z-section text-white font-bold text-sm">{{ $t('skins.community_title') }}</div>
-              <p class="text-xs text-slate-400 mt-0.5">{{ $t('skins.community_desc') }}</p>
-            </div>
-            <div class="flex items-center gap-2">
+      <!-- Right: Animated Gallery Pane (Saved / Community Library / Official Capes) -->
+      <div class="z-scroll-pane flex-1 min-w-0 flex flex-col overflow-hidden">
+        <Transition name="z-pane-slide" mode="out-in">
+          <!-- TAB 1: SAVED SKINS -->
+          <div v-if="activeTab === 'saved'" key="saved" class="z-scroll-pane flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
+            <TransitionGroup name="z-grid-flip" tag="div" class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 p-1">
+              <!-- Import Skin Tile (Matches Offline Add Instance Tile) -->
               <button
-                class="z-btn-ghost text-xs px-3 py-1.5 rounded-xl font-bold flex items-center gap-1"
-                :disabled="communityLoading || currentPageIndex <= 0"
-                @click="onPrevPage"
+                key="import-skin-tile"
+                type="button"
+                class="z-card-stagger group relative z-card z-card-interactive border border-white/15 hover:border-accent/60 p-5 flex flex-col items-center justify-center min-h-[246px] h-full text-center transition-all duration-300 hover:shadow-[0_8px_30px_var(--color-accent-glow)] hover:-translate-y-0.5 cursor-pointer"
+                style="--z-stagger: 0;"
+                :title="$t('skins.import_tooltip')"
+                @click="addSkin"
               >
-                {{ $t('skins.prev_page') }}
-              </button>
-              <span class="text-xs font-mono text-cyan-300 font-bold bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800">
-                {{ $t('skins.page_indicator', { page: currentPageIndex + 1 }) }}
-              </span>
-              <button
-                class="z-btn-ghost text-xs px-3 py-1.5 rounded-xl font-bold flex items-center gap-1"
-                :disabled="communityLoading || !nextCursor"
-                @click="onNextPage"
-              >
-                {{ $t('skins.next_page') }}
-              </button>
-            </div>
-          </div>
-
-          <!-- Loading State -->
-          <div v-if="communityLoading" class="py-16 text-center text-slate-400 text-xs flex flex-col items-center gap-3">
-            <span class="inline-block w-6 h-6 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></span>
-            <span>{{ $t('skins.loading_community') }}</span>
-          </div>
-
-          <!-- Error / Empty State -->
-          <div v-else-if="communitySkins.length === 0" class="py-12 text-center text-slate-400 text-xs leading-relaxed">
-            {{ $t('skins.no_community') }}
-          </div>
-
-          <!-- Community Grid with 3D Isometric Previews (2 at default window, 3-4 when fullscreen/wide) -->
-          <div v-else class="grid grid-cols-2 2xl:grid-cols-3 min-[1900px]:grid-cols-4 gap-5">
-            <div
-              v-for="skin in communitySkins"
-              :key="skin.id"
-              class="relative z-card p-4 flex flex-col justify-between cursor-pointer transition-all duration-200 group rounded-2xl min-h-[235px]"
-              :class="
-                isSelected(skin)
-                  ? 'border-cyan-400 ring-2 ring-cyan-400/80 shadow-[0_0_24px_rgba(71,210,201,0.35)]'
-                  : 'border-white/10 hover:border-cyan-400/50'
-              "
-              @click="selectCommunitySkin(skin)"
-            >
-              <div class="flex items-center justify-between mb-2.5">
-                <span class="text-[9px] font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-500/40 rounded px-2 py-0.5">
-                  Community
-                </span>
-                <span class="text-[9px] font-mono text-slate-400 uppercase px-2 py-0.5 bg-slate-900 rounded border border-slate-800">
-                  {{ skin.variant || 'classic' }}
-                </span>
-              </div>
-
-              <!-- 3D Isometric Character Render Box -->
-              <div class="bg-[#070b10] rounded-xl p-3 mb-3 border border-slate-800/80 flex items-center justify-center min-h-[140px]">
-                <img
-                  :src="skin.renderUrl || skin.textureUrl"
-                  class="h-32 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
-                  alt=""
-                />
-              </div>
-
-              <!-- Skin Details & Select -->
-              <div class="flex items-center justify-between gap-2 pt-0.5">
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-white truncate" :title="skin.name">{{ skin.name }}</div>
+                <div class="w-12 h-12 rounded-2xl bg-accent/10 border border-accent/30 flex items-center justify-center text-accent-bright group-hover:scale-110 group-hover:bg-accent/20 transition-all shadow-[0_0_16px_var(--color-accent-glow)] mb-3">
+                  <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="text-xs font-bold text-white group-hover:text-accent-bright transition-colors">
+                  {{ $t('skins.import_custom_skin') }}
+                </div>
+                <span class="text-[11px] text-slate-400 font-mono mt-1">{{ $t('skins.png_dimensions') }}</span>
+              </button>
+
+              <!-- 2-Zone Saved Skin Cards (Cohesive with Server & Offline Cards) -->
+              <div
+                v-for="(skin, sIdx) in skins"
+                :key="skin.id"
+                class="z-card-stagger group z-card p-0 overflow-hidden flex flex-col cursor-pointer transition-all duration-300 hover:-translate-y-0.5"
+                :class="
+                  isSelected(skin)
+                    ? 'border-accent ring-1 ring-accent/60 shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_24px_-4px_var(--color-accent-glow)]'
+                    : 'hover:border-accent/45 hover:shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_22px_-6px_var(--color-accent-glow)]'
+                "
+                :style="{ '--z-stagger': sIdx + 1 }"
+                @click="selectSkin(skin)"
+              >
+                <!-- Top Zone: 3D Isometric Skin Artwork -->
+                <div
+                  class="relative h-36 w-full flex items-center justify-center overflow-hidden bg-well/65 shrink-0"
+                  style="background: radial-gradient(circle at 50% 65%, rgba(var(--color-accent-comma, 71, 210, 201), 0.14), transparent 65%), rgb(var(--color-well-rgb, 7 11 16) / 0.58);"
+                >
+                  <img
+                    :src="skin.renderUrl || skin.dataUrl"
+                    class="h-32 object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-105"
+                    alt=""
+                  />
+
+                  <!-- Top-Left Badge -->
+                  <span
+                    v-if="skin.isActive"
+                    class="absolute top-2.5 left-2.5 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent text-accent-ink shadow-sm"
+                  >
+                    {{ $t('skins.badge_active') }}
+                  </span>
+                  <span
+                    v-else-if="skin.isPreset"
+                    class="absolute top-2.5 left-2.5 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-accent-bright border border-accent/35"
+                  >
+                    {{ $t('skins.badge_default') }}
+                  </span>
+                  <span
+                    v-else
+                    class="absolute top-2.5 left-2.5 text-[9px] font-mono uppercase px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-slate-300 border border-white/15"
+                  >
+                    {{ skin.variant || 'classic' }}
+                  </span>
+
+                  <!-- Top-Right Hover Quick Actions -->
+                  <div class="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      class="w-6 h-6 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-slate-300 hover:text-accent-bright flex items-center justify-center cursor-pointer"
+                      :title="$t('skins.edit_studio')"
+                      @click.stop="openStudio(skin)"
+                    >
+                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+                      </svg>
+                    </button>
+                    <button
+                      v-if="!skin.isActive && skin.filename"
+                      type="button"
+                      class="w-6 h-6 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-slate-300 hover:text-rose-400 flex items-center justify-center cursor-pointer"
+                      :title="$t('skins.delete_skin_tooltip')"
+                      @click.stop="deleteSingleSkin(skin)"
+                    >
+                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Bottom Zone: Title & Inline Rename -->
+                <div class="p-3 border-t border-white/10 flex items-center justify-between gap-2 min-h-[50px]">
+                  <div
+                    v-if="editingSkinId === skin.id"
+                    class="flex items-center gap-1 w-full"
+                    @click.stop
+                  >
+                    <input
+                      :id="`skin-rename-${skin.id}`"
+                      v-model="editingName"
+                      class="z-input !py-1 !px-2 text-xs font-bold w-full"
+                      placeholder="skin_name.png"
+                      @keyup.enter="saveRename(skin)"
+                      @keyup.esc="cancelRename"
+                      @blur="saveRename(skin)"
+                    />
+                  </div>
+                  <div
+                    v-else
+                    class="flex items-center justify-between w-full group/name gap-1.5 min-w-0"
+                    :title="'Click to rename ' + skin.label"
+                    @click.stop="startRename(skin)"
+                  >
+                    <div class="text-xs font-bold text-white truncate flex-1 min-w-0 group-hover/name:text-accent-bright transition-colors">
+                      {{ skin.label }}
+                    </div>
+                    <button
+                      v-if="!skin.isPreset"
+                      type="button"
+                      class="opacity-0 group-hover/name:opacity-100 text-slate-400 hover:text-accent-bright p-0.5 rounded transition-opacity shrink-0 cursor-pointer"
+                      :title="$t('skins.rename_tooltip')"
+                    >
+                      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </TransitionGroup>
+
+            <div v-if="skins.length === 0" class="z-card-stagger text-slate-400 text-sm py-12 text-center flex flex-col items-center gap-3" style="--z-stagger: 0;">
+              <div class="w-12 h-12 rounded-2xl bg-accent/10 border border-accent/30 flex items-center justify-center text-accent-bright">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
+                </svg>
+              </div>
+              <div class="text-white font-bold text-sm">{{ $t('skins.no_saved_title') }}</div>
+              <div class="text-slate-400 text-xs max-w-xs">{{ $t('skins.no_saved_desc') }}</div>
+            </div>
+          </div>
+
+          <!-- TAB 2: BROWSE LIBRARY (Clone by Username & Community Skins) -->
+          <div v-else-if="activeTab === 'library'" key="library" class="z-scroll-pane flex-1 min-h-0 overflow-y-auto pr-2 pb-2 flex flex-col gap-4">
+            <!-- 1. Clone by Minecraft Username -->
+            <div class="z-piece-top z-card p-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div class="z-section text-white font-bold text-sm">{{ $t('skins.clone_title') }}</div>
+                  <p class="text-xs text-slate-400 mt-0.5">{{ $t('skins.clone_desc') }}</p>
+                </div>
+                <div class="flex gap-2 sm:w-80 shrink-0">
+                  <input
+                    v-model="cloneUsername"
+                    class="z-input flex-1 text-xs py-2 px-3"
+                    :placeholder="$t('skins.clone_placeholder')"
+                    @keydown.enter="cloneSkinByUsername"
+                  />
                   <button
-                    class="z-btn-ghost text-xs px-2.5 py-1.5 rounded-xl font-bold hover:text-cyan-300"
+                    type="button"
+                    class="z-btn-accent text-xs px-4 py-2 rounded-xl font-bold shrink-0 cursor-pointer"
+                    :disabled="cloning || !cloneUsername.trim()"
+                    @click="cloneSkinByUsername"
+                  >
+                    <span v-if="cloning" class="inline-flex items-center gap-1.5">
+                      <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin"></span>
+                      {{ $t('skins.fetching') }}
+                    </span>
+                    <span v-else>{{ $t('skins.grab_skin') }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Community Skin Library Header & Pagination -->
+            <div class="z-piece-top flex items-center justify-between flex-wrap gap-2.5 px-1">
+              <div>
+                <div class="z-section text-white font-bold text-sm">{{ $t('skins.community_title') }}</div>
+                <p class="text-xs text-slate-400 mt-0.5">{{ $t('skins.community_desc') }}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 text-xs font-bold text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer"
+                  :disabled="communityLoading || currentPageIndex <= 0"
+                  @click="onPrevPage"
+                >
+                  {{ $t('skins.prev_page') }}
+                </button>
+                <span class="text-xs font-mono text-accent-bright font-bold z-well px-3 py-1 rounded-xl">
+                  {{ $t('skins.page_indicator', { page: currentPageIndex + 1 }) }}
+                </span>
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 text-xs font-bold text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer"
+                  :disabled="communityLoading || !nextCursor"
+                  @click="onNextPage"
+                >
+                  {{ $t('skins.next_page') }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Loading State -->
+            <div v-if="communityLoading" class="z-card-stagger py-16 text-center text-slate-400 text-xs flex flex-col items-center gap-3 z-card" style="--z-stagger: 0;">
+              <span class="inline-block w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin"></span>
+              <span>{{ $t('skins.loading_community') }}</span>
+            </div>
+
+            <!-- Error / Empty State -->
+            <div v-else-if="communitySkins.length === 0" class="z-card-stagger py-12 text-center text-slate-400 text-xs z-card" style="--z-stagger: 0;">
+              {{ $t('skins.no_community') }}
+            </div>
+
+            <!-- 2-Zone Community Skin Cards -->
+            <div v-else class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 p-1">
+              <div
+                v-for="(skin, cIdx) in communitySkins"
+                :key="skin.id"
+                class="z-card-stagger group z-card p-0 overflow-hidden flex flex-col cursor-pointer transition-all duration-300 hover:-translate-y-0.5"
+                :class="
+                  isSelected(skin)
+                    ? 'border-accent ring-1 ring-accent/60 shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_24px_-4px_var(--color-accent-glow)]'
+                    : 'hover:border-accent/45 hover:shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_22px_-6px_var(--color-accent-glow)]'
+                "
+                :style="{ '--z-stagger': cIdx }"
+                @click="selectCommunitySkin(skin)"
+              >
+                <div
+                  class="relative h-36 w-full flex items-center justify-center overflow-hidden bg-well/65 shrink-0"
+                  style="background: radial-gradient(circle at 50% 65%, rgba(var(--color-accent-comma, 71, 210, 201), 0.14), transparent 65%), rgb(var(--color-well-rgb, 7 11 16) / 0.58);"
+                >
+                  <img
+                    :src="skin.renderUrl || skin.textureUrl"
+                    class="h-32 object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-105"
+                    alt=""
+                  />
+                  <span class="absolute top-2.5 left-2.5 text-[9px] font-mono uppercase px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-slate-300 border border-white/15">
+                    {{ skin.variant || 'classic' }}
+                  </span>
+                  <button
+                    type="button"
+                    class="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-slate-300 hover:text-accent-bright opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+                    title="Open and edit in Paint Studio"
+                    @click.stop="openCommunityInStudio(skin)"
+                  >
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="p-3 border-t border-white/10 flex items-center justify-between gap-2">
+                  <div class="text-xs font-bold text-white truncate flex-1 min-w-0" :title="skin.name">{{ skin.name }}</div>
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:text-accent-bright text-[11px] font-semibold text-slate-300 shrink-0 cursor-pointer transition-all"
                     @click.stop="selectCommunitySkin(skin)"
                   >
                     {{ $t('common.preview') }}
                   </button>
-                  <button
-                    class="z-btn-ghost text-xs px-2.5 py-1.5 rounded-xl font-bold text-cyan-300 hover:text-white border border-cyan-500/40 hover:border-cyan-400 flex items-center gap-1"
-                    title="Open and edit in Paint Studio"
-                    @click.stop="openCommunityInStudio(skin)"
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: OFFICIAL MOJANG CAPES -->
+          <div v-else-if="activeTab === 'capes'" key="capes" class="z-scroll-pane flex-1 min-h-0 overflow-y-auto pr-2 pb-2 flex flex-col gap-4">
+            <div class="z-piece-top z-card p-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-white font-bold text-sm flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
+                  {{ $t('skins.capes_title') }}
+                </h3>
+                <p class="text-slate-400 text-xs mt-0.5">{{ $t('skins.capes_subtitle') }}</p>
+              </div>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                :disabled="loadingCapes"
+                @click="loadCapes"
+              >
+                <svg class="w-3.5 h-3.5 text-accent-bright" :class="{ 'animate-spin': loadingCapes }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>{{ $t('common.refresh') }}</span>
+              </button>
+            </div>
+
+            <div v-if="loadingCapes" class="z-card-stagger py-16 text-center text-slate-400 text-xs flex flex-col items-center gap-3 z-card" style="--z-stagger: 0;">
+              <span class="inline-block w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin"></span>
+              <span>{{ $t('skins.loading_capes') }}</span>
+            </div>
+
+            <div v-else-if="capes.length === 0" class="z-card-stagger py-16 text-center flex flex-col items-center justify-center p-6 z-card" style="--z-stagger: 0;">
+              <div class="w-12 h-12 rounded-2xl bg-accent/10 border border-accent/30 flex items-center justify-center text-accent-bright mb-3 shadow-[0_0_15px_var(--color-accent-glow)]">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h4 class="text-white font-bold text-sm mb-1">{{ $t('skins.no_capes_title') }}</h4>
+              <p class="text-slate-400 text-xs max-w-md leading-relaxed">{{ $t('skins.no_capes_desc') }}</p>
+            </div>
+
+            <div v-else class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 p-1">
+              <div
+                v-for="(cape, capeIdx) in capes"
+                :key="cape.id"
+                class="z-card-stagger group z-card p-0 overflow-hidden flex flex-col cursor-pointer transition-all duration-300 hover:-translate-y-0.5"
+                :class="
+                  cape.state === 'ACTIVE' || selectedCape?.id === cape.id
+                    ? 'border-accent ring-1 ring-accent/60 shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_24px_-4px_var(--color-accent-glow)]'
+                    : 'hover:border-accent/45 hover:shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_22px_-6px_var(--color-accent-glow)]'
+                "
+                :style="{ '--z-stagger': capeIdx }"
+                @click="selectCape(cape)"
+              >
+                <div
+                  class="relative h-36 w-full flex items-center justify-center overflow-hidden bg-well/65 shrink-0"
+                  style="background: radial-gradient(circle at 50% 65%, rgba(var(--color-accent-comma, 71, 210, 201), 0.14), transparent 65%), rgb(var(--color-well-rgb, 7 11 16) / 0.58);"
+                >
+                  <img
+                    :src="cape.url"
+                    class="h-28 object-contain image-render-pixel drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-105"
+                    alt="Cape texture"
+                  />
+                  <span
+                    v-if="cape.state === 'ACTIVE'"
+                    class="absolute top-2.5 right-2.5 text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/85 text-slate-950 shadow-sm"
                   >
-                    <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-                    </svg>
-                    {{ $t('common.edit') }}
+                    {{ $t('skins.equipped_badge') }}
+                  </span>
+                </div>
+
+                <div class="p-3 border-t border-white/10 flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-white truncate">
+                    {{ cape.alias || 'Official Cape' }}
+                  </span>
+                  <button
+                    v-if="cape.state !== 'ACTIVE'"
+                    type="button"
+                    class="z-btn-accent px-3 py-1 rounded-xl text-[11px] font-bold shrink-0 cursor-pointer"
+                    :disabled="equippingCape"
+                    @click.stop="equipCape(cape)"
+                  >
+                    {{ $t('skins.equip_cape') }}
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="px-3 py-1 rounded-xl text-[11px] font-bold border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 shrink-0 cursor-pointer"
+                    :disabled="equippingCape"
+                    @click.stop="unequipCapeAction()"
+                  >
+                    {{ $t('skins.unequip_cape') }}
                   </button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      <!-- TAB 3: OFFICIAL MOJANG CAPES -->
-      <div v-else-if="activeTab === 'capes'" class="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
-        <div class="mb-4 p-4 rounded-2xl bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-transparent border border-cyan-500/30 flex items-center justify-between">
-          <div>
-            <h3 class="text-white font-extrabold text-sm flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-              {{ $t('skins.capes_title') }}
-            </h3>
-            <p class="text-slate-400 text-xs mt-0.5">
-              {{ $t('skins.capes_subtitle') }}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="z-btn-ghost text-xs px-3 py-1.5 rounded-xl border border-slate-700 hover:border-cyan-400 text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
-            :disabled="loadingCapes"
-            @click="loadCapes"
-          >
-            <svg class="w-3.5 h-3.5 text-cyan-400" :class="{ 'animate-spin': loadingCapes }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span>{{ $t('common.refresh') }}</span>
-          </button>
-        </div>
-
-        <div v-if="loadingCapes" class="py-16 text-center text-slate-400 text-xs flex flex-col items-center gap-3">
-          <span class="inline-block w-6 h-6 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></span>
-          <span>{{ $t('skins.loading_capes') }}</span>
-        </div>
-
-        <div v-else-if="capes.length === 0" class="py-16 text-center flex flex-col items-center justify-center p-6 bg-slate-900/40 rounded-2xl border border-slate-800">
-          <div class="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-3 shadow-[0_0_15px_rgba(6,182,212,0.15)]">
-            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
-          <h4 class="text-white font-bold text-sm mb-1">{{ $t('skins.no_capes_title') }}</h4>
-          <p class="text-slate-400 text-xs max-w-md leading-relaxed">
-            {{ $t('skins.no_capes_desc') }}
-          </p>
-        </div>
-
-        <div v-else class="grid grid-cols-2 lg:grid-cols-3 gap-5">
-          <div
-            v-for="cape in capes"
-            :key="cape.id"
-            class="z-card p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between min-h-[220px]"
-            :class="cape.state === 'ACTIVE' || selectedCape?.id === cape.id
-              ? 'border-cyan-400 ring-2 ring-cyan-400/80 shadow-[0_0_24px_rgba(71,210,201,0.35)]'
-              : 'border-white/10 hover:border-cyan-400/50'"
-            @click="selectCape(cape)"
-          >
-            <div>
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold text-white tracking-wide">
-                  {{ cape.alias || 'Official Cape' }}
-                </span>
-                <span
-                  v-if="cape.state === 'ACTIVE'"
-                  class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shadow-[0_0_8px_rgba(52,211,153,0.3)]"
-                >
-                  {{ $t('skins.equipped_badge') }}
-                </span>
-              </div>
-
-              <!-- Cape Preview Viewport -->
-              <div class="bg-[#070b10] rounded-xl p-3 mb-3 border border-slate-800/80 flex items-center justify-center min-h-[120px]">
-                <img
-                  :src="cape.url"
-                  class="h-28 object-contain image-render-pixel drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]"
-                  alt="Cape texture"
-                />
-              </div>
-            </div>
-
-            <div class="pt-2 border-t border-slate-800/80 flex items-center gap-2">
-              <button
-                v-if="cape.state !== 'ACTIVE'"
-                type="button"
-                class="z-btn-accent flex-1 py-1.5 px-3 text-xs font-bold rounded-xl transition cursor-pointer"
-                :disabled="equippingCape"
-                @click.stop="equipCape(cape)"
-              >
-                {{ $t('skins.equip_cape') }}
-              </button>
-              <button
-                v-else
-                type="button"
-                class="z-btn-ghost flex-1 py-1.5 px-3 text-xs font-bold rounded-xl border border-rose-500/40 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
-                :disabled="equippingCape"
-                @click.stop="unequipCapeAction()"
-              >
-                {{ $t('skins.unequip_cape') }}
-              </button>
-            </div>
-          </div>
-        </div>
+        </Transition>
       </div>
     </div>
   </div>
-
-</div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { usePageStagger } from '../lib/useStagger';
+const { staggerActive } = usePageStagger();
 import Player3DPreview from '../components/Player3DPreview.vue';
 import SkinStudio from '../components/studio/SkinStudio.vue';
 import SkinAiStudio from '../components/studio/SkinAiStudio.vue';
@@ -978,6 +1014,23 @@ async function selectCommunitySkin(skin) {
     console.error('Failed to fetch community skin for preview:', err);
     statusText.value = `Failed to preview skin: ${err}`;
   }
+}
+
+watch(
+  activeTab,
+  (tab) => {
+    if (tab !== 'studio' && tab !== 'ai') {
+      nextTick(() => {
+        previewRef.value?.resize?.();
+      });
+    }
+  }
+);
+
+function selectVariant(next) {
+  if (variant.value === next) return;
+  variant.value = next;
+  onVariantChange();
 }
 
 async function onVariantChange() {

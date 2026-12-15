@@ -10,6 +10,7 @@ pub mod gpu;
 pub mod java;
 pub mod options;
 pub mod profile;
+pub mod relay;
 pub mod runner;
 pub mod servers_dat;
 pub mod system_ram;

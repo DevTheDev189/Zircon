@@ -573,3 +573,119 @@ static MUX_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn detector_strips_only_zircon_slug_preserving_fml_suffix() {
+        let raw = handshake_frame("mc.example.com\0ZIRCON:survival\0FML2\0", 2);
+        let parsed = crate::multiplexer::detector::parse_handshake(&raw);
+        assert_eq!(
+            parsed,
+            crate::multiplexer::detector::ParseResult::Matched(
+                crate::multiplexer::detector::Handshake {
+                    hostname: "mc.example.com".to_string(),
+                    zircon_slug: Some("survival".to_string()),
+                    protocol_version: 754,
+                    next_state: 2,
+                }
+            )
+        );
+
+        let cleaned = crate::multiplexer::detector::strip_zircon_slug_from_handshake(&raw)
+            .expect("must strip ZIRCON segment");
+        let parsed_clean = crate::multiplexer::detector::parse_handshake(&cleaned);
+        assert_eq!(
+            parsed_clean,
+            crate::multiplexer::detector::ParseResult::Matched(
+                crate::multiplexer::detector::Handshake {
+                    hostname: "mc.example.com".to_string(),
+                    zircon_slug: None,
+                    protocol_version: 754,
+                    next_state: 2,
+                }
+            )
+        );
+        assert!(
+            String::from_utf8_lossy(&cleaned).contains("FML2"),
+            "must preserve non-Zircon null-delimited segments"
+        );
+    }
+
+    #[tokio::test]
+    async fn single_port_slug_routing_routes_two_servers_and_strips_zircon_tag() {
+        let _guard = MUX_TEST_LOCK.lock().await;
+        let dir = temp_dir();
+        let config = config_at(&dir);
+        let console = Arc::new(ConsoleStreamHandler::new());
+        let instances = Arc::new(ServerInstanceManager::new(&dir, console).unwrap());
+
+        let survival = instances
+            .create_instance("Survival SMP", "1.21.4", "fabric", "0.16.9")
+            .unwrap();
+        let creative = instances
+            .create_instance("Creative Hub", "1.21.4", "vanilla", "")
+            .unwrap();
+
+        // Start two isolated mock Minecraft backends on localhost
+        let survival_listener = TcpListener::bind(("127.0.0.1", survival.internal_mc_port as u16))
+            .await
+            .unwrap();
+        let survival_task = tokio::spawn(async move {
+            let (mut sock, _) = survival_listener.accept().await.unwrap();
+            let mut buf = [0u8; 512];
+            let n = sock.read(&mut buf).await.unwrap();
+            sock.write_all(b"SURVIVAL_OK").await.unwrap();
+            let _ = sock.shutdown().await;
+            buf[..n].to_vec()
+        });
+
+        let creative_listener = TcpListener::bind(("127.0.0.1", creative.internal_mc_port as u16))
+            .await
+            .unwrap();
+        let creative_task = tokio::spawn(async move {
+            let (mut sock, _) = creative_listener.accept().await.unwrap();
+            let mut buf = [0u8; 512];
+            let n = sock.read(&mut buf).await.unwrap();
+            sock.write_all(b"CREATIVE_OK").await.unwrap();
+            let _ = sock.shutdown().await;
+            buf[..n].to_vec()
+        });
+
+        // Bind ONE single multiplexer port on localhost
+        let single_port = free_port().await;
+        let tickets = Arc::new(JoinTicketManager::new());
+        let multiplexer = TcpMultiplexer::new(config.clone(), Some(instances.clone()), tickets);
+        let mux_handle = multiplexer.spawn_listener(single_port, None);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        // Client 1 -> survival-smp via single_port
+        let mut c1 = TcpStream::connect(("127.0.0.1", single_port)).await.unwrap();
+        c1.write_all(&handshake_frame("127.0.0.1\0ZIRCON:survival-smp", 1))
+            .await
+            .unwrap();
+        let mut r1 = Vec::new();
+        c1.read_to_end(&mut r1).await.unwrap();
+        assert_eq!(r1, b"SURVIVAL_OK");
+
+        let s_received = survival_task.await.unwrap();
+        assert!(
+            !String::from_utf8_lossy(&s_received).contains("ZIRCON:"),
+            "backend must receive cleaned handshake without ZIRCON tag"
+        );
+
+        // Client 2 -> creative-hub via the SAME single_port
+        let mut c2 = TcpStream::connect(("127.0.0.1", single_port)).await.unwrap();
+        c2.write_all(&handshake_frame("127.0.0.1\0ZIRCON:creative-hub\0FML2\0", 1))
+            .await
+            .unwrap();
+        let mut r2 = Vec::new();
+        c2.read_to_end(&mut r2).await.unwrap();
+        assert_eq!(r2, b"CREATIVE_OK");
+
+        let c_received = creative_task.await.unwrap();
+        let c_text = String::from_utf8_lossy(&c_received);
+        assert!(!c_text.contains("ZIRCON:"));
+        assert!(c_text.contains("FML2"));
+
+        mux_handle.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+

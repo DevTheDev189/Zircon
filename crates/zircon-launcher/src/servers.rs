@@ -253,18 +253,34 @@ pub fn is_loopback_host(host: &str) -> bool {
         || clean.starts_with("127.")
 }
 
-/// Parses `[scheme://]host[:port][/path]` into a `(host, port)` pair.
-/// Strips `http://` / `https://` schemes, path segments like `/bom` or `/status`,
-/// and handles IPv4, IPv6 literals, and path-embedded ports (`host/25566`).
-/// Blank input resolves to `("localhost", 25565)`.
-/// Port of the Java `MainController.parseServerAddress`.
-pub fn parse_server_address(input: &str) -> (String, u16) {
+/// Parsed server address components supporting path-based slugs (`mc.example.com/survival`,
+/// `https://mc.example.com/survival`, `zircon://join/mc.example.com/survival`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedServerAddress {
+    pub host: String,
+    pub port: u16,
+    pub slug: Option<String>,
+}
+
+/// Parses `[scheme://]host[:port][/slug|/port]` into a `ParsedServerAddress`.
+pub fn parse_server_address_with_slug(input: &str) -> ParsedServerAddress {
     let mut address = input.trim();
     if address.is_empty() {
-        return ("localhost".to_string(), 25565);
+        return ParsedServerAddress {
+            host: "localhost".to_string(),
+            port: 25565,
+            slug: None,
+        };
     }
-    // Strip scheme if present
+
+    // Strip zircon://join/ deep-link prefix if present
     if let Some(rest) = address
+        .strip_prefix("zircon://join/")
+        .or_else(|| address.strip_prefix("ZIRCON://JOIN/"))
+        .or_else(|| address.strip_prefix("zircon://"))
+    {
+        address = rest.trim();
+    } else if let Some(rest) = address
         .strip_prefix("https://")
         .or_else(|| address.strip_prefix("http://"))
         .or_else(|| address.strip_prefix("HTTPS://"))
@@ -273,21 +289,29 @@ pub fn parse_server_address(input: &str) -> (String, u16) {
         address = rest.trim();
     }
 
-    // Split host/port from URL path (e.g. "mc.example.com/bom" -> host="mc.example.com", path="/bom")
     let (host_part, path_part) = match address.find('/') {
         Some(idx) => (&address[..idx], &address[idx..]),
         None => (address, ""),
     };
 
-    // If the path starts with a numeric port (e.g. "/25566" or "/25566/bom"), note it
-    let path_port = path_part
+    let first_seg = path_part
         .trim_start_matches('/')
         .split('/')
         .next()
-        .and_then(|seg| seg.parse::<u16>().ok());
+        .unwrap_or("")
+        .trim();
+    let path_port = first_seg.parse::<u16>().ok();
+    let slug = if !first_seg.is_empty()
+        && path_port.is_none()
+        && !matches!(first_seg.to_ascii_lowercase().as_str(), "bom" | "status" | "api")
+    {
+        let norm = zircon_core::model::normalize_slug(first_seg);
+        if norm.is_empty() { None } else { Some(norm) }
+    } else {
+        None
+    };
 
     if let Some(after_open) = host_part.strip_prefix('[') {
-        // IPv6 literal: [::1] or [::1]:25565
         if let Some(close) = after_open.find(']') {
             let host = &after_open[..close];
             let rest = &after_open[close + 1..];
@@ -296,16 +320,32 @@ pub fn parse_server_address(input: &str) -> (String, u16) {
                 .and_then(|p| p.parse::<u16>().ok())
                 .or(path_port)
                 .unwrap_or(25565);
-            return (host.to_string(), port);
+            return ParsedServerAddress {
+                host: host.to_string(),
+                port,
+                slug,
+            };
         }
     }
-    match host_part.rsplit_once(':') {
+
+    let (host, port) = match host_part.rsplit_once(':') {
         Some((host, port)) => match port.parse::<u16>() {
             Ok(port) => (host.to_string(), port),
             Err(_) => (host.to_string(), path_port.unwrap_or(25565)),
         },
         None => (host_part.to_string(), path_port.unwrap_or(25565)),
-    }
+    };
+    ParsedServerAddress { host, port, slug }
+}
+
+/// Parses `[scheme://]host[:port][/path]` into a `(host, port)` pair.
+/// Strips `http://` / `https://` schemes, path segments like `/bom` or `/status`,
+/// and handles IPv4, IPv6 literals, and path-embedded ports (`host/25566`).
+/// Blank input resolves to `("localhost", 25565)`.
+/// Port of the Java `MainController.parseServerAddress`.
+pub fn parse_server_address(input: &str) -> (String, u16) {
+    let parsed = parse_server_address_with_slug(input);
+    (parsed.host, parsed.port)
 }
 
 /// Formats a host for URLs and quick-play: a bare IPv6 literal gets square
@@ -324,6 +364,11 @@ pub fn format_host(host: &str) -> String {
 /// <safeHost>_<port>` (Java `instanceGameDir`; non-`[A-Za-z0-9._-]` chars
 /// become `_`).
 pub fn instance_game_dir(host: &str, port: u16) -> PathBuf {
+    instance_game_dir_with_slug(host, port, None)
+}
+
+/// Per-server game directory that isolates path-routed instances (`{safeHost}_{slug}`).
+pub fn instance_game_dir_with_slug(host: &str, port: u16, slug: Option<&str>) -> PathBuf {
     let safe_host: String = host
         .chars()
         .map(|c| {
@@ -334,6 +379,19 @@ pub fn instance_game_dir(host: &str, port: u16) -> PathBuf {
             }
         })
         .collect();
+    if let Some(s) = slug.map(str::trim).filter(|s| !s.is_empty()) {
+        let safe_slug: String = s
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        return crate::paths::instances_dir().join(format!("{safe_host}_{safe_slug}"));
+    }
     crate::paths::instances_dir().join(format!("{safe_host}_{port}"))
 }
 

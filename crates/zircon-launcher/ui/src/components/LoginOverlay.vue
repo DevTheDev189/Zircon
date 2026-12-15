@@ -11,7 +11,7 @@
       ></div>
     </div>
 
-    <div class="z-card w-full max-w-[440px] text-center p-7 sm:p-8 shadow-2xl relative border border-slate-700/60 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div class="z-modal-dialog rounded-2xl w-full max-w-[440px] text-center p-7 sm:p-8 relative overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       <!-- Close button (top right) -->
       <button
         v-if="canDismiss && !busy"

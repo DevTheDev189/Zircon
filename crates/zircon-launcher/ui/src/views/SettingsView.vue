@@ -1,7 +1,7 @@
 <template>
-  <div class="h-full p-5 overflow-y-auto flex flex-col xl:flex-row gap-6 items-start">
+  <div class="z-stagger-scope z-scroll-pane h-full p-5 overflow-y-auto flex flex-col xl:flex-row gap-6 items-start" :class="{ 'is-staggering': staggerActive }">
     <!-- Left Column: Launcher Settings & Diagnostics -->
-    <div class="w-full xl:w-[500px] 2xl:w-[540px] z-card flex flex-col p-6 shrink-0 min-w-0">
+    <div class="z-piece-left w-full xl:w-[500px] 2xl:w-[540px] z-card flex flex-col p-6 shrink-0 min-w-0">
       
       <!-- Top Header: Title, Version Tag, Inline Update Check & Save CTA -->
       <div class="flex items-start justify-between gap-4 mb-4 pb-4 border-b border-slate-800/80">
@@ -78,8 +78,8 @@
         </div>
       </div>
 
-      <!-- Category Filter Navigation Bar -->
-      <div class="flex items-center gap-1.5 pb-2 mb-4 overflow-x-auto no-scrollbar">
+      <!-- Category Filter Navigation Bar (wraps cleanly instead of clipping mid-pill) -->
+      <div class="flex items-center flex-wrap gap-1.5 pb-2 mb-4">
         <button
           v-for="cat in categories"
           :key="cat.id"
@@ -132,18 +132,16 @@
               >
                 Recommended
               </span>
-              <span class="text-xs font-bold text-cyan-300 font-mono bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 rounded-md">
+              <span class="text-xs font-bold text-cyan-300 font-mono tabular-nums bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 rounded-md">
                 {{ settings.memoryGb }} GB
               </span>
             </div>
           </div>
-          <input
-            v-model.number="settings.memoryGb"
-            type="range"
-            min="2"
+          <ZSlider
+            v-model="settings.memoryGb"
+            :min="2"
             :max="sliderMax"
-            step="1"
-            class="w-full accent-cyan-400 cursor-pointer"
+            :step="1"
           />
           <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
             <span>2 GB (Minimal)</span>
@@ -431,6 +429,48 @@
               <polyline points="20 6 9 17 4 12" />
             </svg>
           </button>
+        </div>
+
+        <!-- Quick Background Canvas & Motion Picker (Always Visible) -->
+        <div class="pt-1">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-300">Background Engine</span>
+            <span class="text-[10px] text-accent font-mono uppercase font-bold tracking-wider">DexPad + Zircon</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button
+              v-for="mPreset in BACKGROUND_MOTION_PRESETS"
+              :key="'top-' + mPreset.id"
+              type="button"
+              class="flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer"
+              :class="
+                settings.motionPreset === mPreset.id
+                  ? 'border-accent bg-accent/15 shadow-[0_0_12px_var(--color-accent-glow)]'
+                  : 'border-edge bg-well/60 hover:border-accent/40 hover:bg-well'
+              "
+              @click="selectMotionPreset(mPreset.id)"
+            >
+              <div class="min-w-0 flex-1">
+                <div
+                  class="text-xs font-semibold truncate"
+                  :class="settings.motionPreset === mPreset.id ? 'text-white' : 'text-slate-300'"
+                >
+                  {{ mPreset.name }}
+                </div>
+                <div class="text-[10px] text-slate-500 truncate capitalize">{{ mPreset.category }}</div>
+              </div>
+              <svg
+                v-if="settings.motionPreset === mPreset.id"
+                class="w-3.5 h-3.5 text-accent shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="3"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <!-- Collapsible Dropdown for Advanced UI Customization -->
@@ -832,7 +872,7 @@
 
                 <!-- Empty State Dropzone -->
                 <div v-else>
-                  <label class="border-2 border-dashed border-edge hover:border-accent/60 bg-card/40 hover:bg-card/70 transition-all rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer group">
+                  <label class="border border-white/15 hover:border-accent/60 bg-card/40 hover:bg-card/70 transition-all rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer group">
                     <div class="w-10 h-10 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center text-accent mb-2 group-hover:scale-110 transition-transform shadow-[0_0_12px_var(--color-accent-glow)]">
                       <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -867,19 +907,17 @@
                       >
                         Reset (65%)
                       </button>
-                      <span class="font-mono text-accent font-bold px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 text-[11px]">
+                      <span class="font-mono tabular-nums text-accent font-bold px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 text-[11px]">
                         {{ Math.round((settings.wallpaperDim || 0.65) * 100) }}%
                       </span>
                     </div>
                   </div>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="0.9"
-                    step="0.05"
-                    :value="settings.wallpaperDim || 0.65"
-                    class="w-full accent-accent cursor-pointer"
-                    @input="onWallpaperDimInput"
+                  <ZSlider
+                    :model-value="settings.wallpaperDim || 0.65"
+                    :min="0.2"
+                    :max="0.9"
+                    :step="0.05"
+                    @update:model-value="onWallpaperDimValue"
                   />
                   <div class="flex justify-between text-[10px] text-slate-500 font-mono">
                     <span>Bright (20%)</span>
@@ -1100,6 +1138,259 @@
         <p class="text-[11px] text-slate-400 leading-relaxed">
           Create named keybind layouts (e.g. Competitive FPS, Standard Modded, Handedness presets) and apply them to any instance in one click with automated non-destructive options backup.
         </p>
+      </div>
+
+      <!-- ================= SECTION 4B: ZIRKY AI ================= -->
+      <div v-show="activeCategory === 'all' || activeCategory === 'zirky'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+          <div class="flex items-center gap-2.5">
+            <ZirkyAvatar state="idle" :size="32" />
+            <div>
+              <span class="text-xs font-bold text-white block">Zirky AI Engine</span>
+              <span class="text-[10px] text-slate-400">OpenRouter (live catalog), OpenAI (ChatGPT SSO), or local LM Studio / Ollama</span>
+            </div>
+          </div>
+          <span
+            class="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider font-mono border"
+            :class="zirkyConfig.hasApiKey || zirkyConfig.hasOpenaiOauth || zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
+              ? 'bg-accent/15 text-accent-bright border-accent/30'
+              : 'bg-slate-800 text-slate-400 border-slate-700'"
+          >
+            {{
+              zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
+                ? 'Local'
+                : zirkyConfig.hasOpenaiOauth && zirkyForm.provider === 'openai'
+                  ? 'ChatGPT SSO'
+                  : zirkyConfig.hasApiKey
+                    ? 'Key Saved'
+                    : 'Auth Required'
+            }}
+          </span>
+        </div>
+
+        <!-- Enable / Disable Zirky AI -->
+        <div
+          class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3 transition-all"
+          :class="zirkyFocus === 'disable' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+        >
+          <div class="text-[11px] text-slate-300">
+            <strong class="text-white block">Enable Zirky AI</strong>
+            <span class="text-slate-400">Turn off to completely disable AI features and hide the floating Zirky button.</span>
+          </div>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border transition-colors shrink-0"
+            :class="zirkyForm.enabled
+              ? 'bg-accent/20 text-accent-bright border-accent/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'"
+            @click="zirkyForm.enabled = !zirkyForm.enabled; saveZirkyConfig(false)"
+          >
+            {{ zirkyForm.enabled ? 'Enabled' : 'Disabled' }}
+          </button>
+        </div>
+
+        <div
+          class="space-y-3 rounded-xl p-2 -m-2 transition-all"
+          :class="zirkyFocus === 'provider' ? 'ring-2 ring-accent bg-accent/5 shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+        >
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-semibold text-slate-300 block mb-1">Provider</label>
+            <select v-model="zirkyForm.provider" class="z-input w-full text-xs" @change="fetchZirkyModels">
+              <option value="openrouter">OpenRouter (Live Multi-Provider Catalog)</option>
+              <option value="openai">OpenAI (ChatGPT SSO / API Key)</option>
+              <option value="lmstudio">LM Studio (Local · Advanced)</option>
+              <option value="ollama">Ollama (Local · Advanced)</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] font-semibold text-slate-300">Selected Model</label>
+              <button
+                type="button"
+                class="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                :disabled="zirkyModelsLoading"
+                @click="fetchZirkyModels"
+              >
+                {{ zirkyModelsLoading ? 'Refreshing...' : 'Refresh list' }}
+              </button>
+            </div>
+            <select v-model="zirkySelectedDropdown" class="z-input w-full text-xs font-mono" @change="onZirkyDropdownChange">
+              <option value="">Provider Default</option>
+              <option v-for="m in dropdownZirkyModels" :key="m.id" :value="m.id">
+                {{ m.name }}{{ m.pricingLabel ? ` (${m.pricingLabel})` : '' }}
+              </option>
+              <option value="__custom__">Custom model ID...</option>
+            </select>
+            <input
+              v-if="zirkySelectedDropdown === '__custom__'"
+              v-model="zirkyForm.model"
+              type="text"
+              placeholder="Enter custom model ID"
+              class="z-input w-full text-xs font-mono mt-1.5"
+            />
+          </div>
+        </div>
+
+        <!-- One-Click OAuth SSO Bar -->
+        <div
+          v-if="zirkyForm.provider === 'openai' || zirkyForm.provider === 'openrouter'"
+          class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div class="text-[11px] text-slate-300">
+            <template v-if="zirkyForm.provider === 'openai'">
+              <strong class="text-white block">Sign in with ChatGPT (Plus / Pro / Business)</strong>
+              <span class="text-slate-400">Share your existing ChatGPT plan tokens via OAuth PKCE — no Platform API key required.</span>
+            </template>
+            <template v-else>
+              <strong class="text-white block">Connect OpenRouter Account</strong>
+              <span class="text-slate-400">Authorize via browser PKCE to auto-provision a user-scoped API key.</span>
+            </template>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <template v-if="zirkyForm.provider === 'openai'">
+              <button
+                v-if="zirkyConfig.hasOpenaiOauth"
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs border border-rose-500/40 text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                @click="disconnectOpenAiSso"
+              >
+                Disconnect ChatGPT
+              </button>
+              <button
+                type="button"
+                class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                :disabled="zirkyOauthBusy"
+                @click="connectOpenAiSso"
+              >
+                {{ zirkyOauthBusy ? 'Waiting for browser...' : zirkyConfig.hasOpenaiOauth ? 'Reconnect ChatGPT' : 'Sign in with ChatGPT' }}
+              </button>
+            </template>
+            <template v-else>
+              <button
+                type="button"
+                class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                :disabled="zirkyOauthBusy"
+                @click="connectOpenRouterSso"
+              >
+                {{ zirkyOauthBusy ? 'Waiting for browser...' : 'Connect OpenRouter' }}
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Live Model Browser -->
+        <div class="p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-slate-200">
+              Live Model Browser
+              <span class="text-slate-500 font-normal">({{ filteredZirkyModels.length }} shown)</span>
+            </span>
+            <div class="flex items-center gap-2">
+              <label v-if="zirkyForm.provider === 'openrouter'" class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                <input v-model="zirkyFreeOnly" type="checkbox" class="accent-cyan-400" />
+                Free only
+              </label>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[11px] border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 cursor-pointer"
+                :disabled="zirkyModelsLoading"
+                @click="fetchZirkyModels"
+              >
+                {{ zirkyModelsLoading ? 'Loading...' : 'Refresh Models' }}
+              </button>
+            </div>
+          </div>
+
+          <input
+            v-model="zirkyModelSearch"
+            type="text"
+            placeholder="Search live models (e.g. claude, gpt, llama, :free)..."
+            class="z-input w-full text-xs"
+          />
+
+          <div v-if="zirkyModelsError" class="text-[11px] text-amber-300">
+            {{ zirkyModelsError }}
+          </div>
+
+          <div v-else-if="filteredZirkyModels.length" class="max-h-44 overflow-y-auto space-y-1 pr-1">
+            <button
+              v-for="m in filteredZirkyModels"
+              :key="m.id"
+              type="button"
+              class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer border"
+              :class="zirkyForm.model === m.id
+                ? 'bg-accent/20 border-accent/50 text-white'
+                : 'bg-slate-900/60 border-slate-800/60 text-slate-300 hover:border-slate-700 hover:text-white'"
+              @click="zirkyForm.model = m.id"
+            >
+              <div class="min-w-0 truncate">
+                <span class="font-semibold">{{ m.name }}</span>
+                <span v-if="m.name !== m.id" class="text-[10px] text-slate-500 font-mono ml-1.5">{{ m.id }}</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span
+                  v-if="m.pricingLabel"
+                  class="text-[10px] px-1.5 py-0.5 rounded font-mono"
+                  :class="m.isFree ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'"
+                >
+                  {{ m.pricingLabel }}
+                </span>
+                <span v-if="m.contextLength" class="text-[10px] text-slate-500 font-mono">
+                  {{ Math.round(m.contextLength / 1000) }}k
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="zirkyForm.provider !== 'ollama' && zirkyForm.provider !== 'lmstudio'">
+          <label class="text-[11px] font-semibold text-slate-300 block mb-1">
+            API Key
+            <span v-if="zirkyConfig.hasApiKey" class="text-[10px] text-cyan-400 font-mono ml-1.5">
+              (Saved: {{ zirkyConfig.apiKeyMasked }})
+            </span>
+          </label>
+          <input
+            v-model="zirkyForm.apiKey"
+            type="password"
+            placeholder="Paste API key or use OAuth connect above"
+            class="z-input w-full text-xs font-mono"
+          />
+        </div>
+
+        <div>
+          <label class="text-[11px] font-semibold text-slate-300 block mb-1">Custom Base URL (optional)</label>
+          <input
+            v-model="zirkyForm.baseUrl"
+            type="text"
+            :placeholder="zirkyForm.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : zirkyForm.provider === 'lmstudio' ? 'http://127.0.0.1:1234/v1' : 'Leave blank for official endpoint'"
+            class="z-input w-full text-xs font-mono"
+          />
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-cyan-300">{{ zirkySaveStatus }}</span>
+          <div class="flex items-center gap-2">
+            <button
+              v-if="zirkyConfig.hasApiKey"
+              type="button"
+              class="px-3 py-1.5 rounded-lg text-xs border border-rose-500/40 text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+              @click="saveZirkyConfig(true)"
+            >
+              Clear Key
+            </button>
+            <button
+              type="button"
+              class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+              :disabled="zirkySaving"
+              @click="saveZirkyConfig(false)"
+            >
+              {{ zirkySaving ? 'Saving...' : 'Save Zirky AI' }}
+            </button>
+          </div>
+        </div>
+        </div>
       </div>
 
       <!-- ================= SECTION 4: CLOUD & INTEGRATIONS ================= -->
@@ -1528,7 +1819,7 @@
     </div>
 
     <!-- Right Column: Last Played Minecraft Instance Log -->
-    <div class="w-full xl:flex-1 z-card flex flex-col p-6 min-w-[360px]">
+    <div class="z-piece-right w-full xl:flex-1 z-card flex flex-col p-6 min-w-[360px]">
       <div class="flex items-center justify-between mb-3">
         <div>
           <h3 class="text-white font-bold text-base">{{ $t('settings.mc_log.title') }}</h3>
@@ -1582,11 +1873,7 @@
             :key="idx"
             :class="mcLogColor(line)"
           >{{ line }}</div>
-              <KeybindManagerModal
-      :open="showKeybindModal"
-      @close="showKeybindModal = false"
-    />
-</template>
+        </template>
         <p v-else-if="mcLogLines.length > 0" class="text-slate-500 text-xs italic">
           No log lines match current filters.
         </p>
@@ -1600,15 +1887,22 @@
         <span v-if="copiedMcAt" class="text-cyan-400 font-sans font-medium">{{ copiedMcAt }}</span>
       </div>
     </div>
-  </div>
+
+    <Teleport to="body">
       <KeybindManagerModal
-      :open="showKeybindModal"
-      @close="showKeybindModal = false"
-    />
+        :open="showKeybindModal"
+        @close="showKeybindModal = false"
+      />
+    </Teleport>
+  </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { usePageStagger } from '../lib/useStagger';
+const { staggerActive } = usePageStagger();
+import { ZSlider, ZirkyAvatar } from '@zircon/ui';
+import { invoke } from '@tauri-apps/api/core';
 import { api, onGameOutput, pickFile, EXE_FILTER, fmtBytes } from '../lib/api';
 import { check as checkUpdate } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -1759,6 +2053,7 @@ const categories = [
   { id: 'appearance', label: 'Appearance', icon: 'M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01' },
   { id: 'accessibility', label: 'Accessibility', icon: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' },
   { id: 'integrations', label: 'Cloud & Discord', icon: 'M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z' },
+  { id: 'zirky', label: 'Zirky AI', icon: 'M9.75 3a2.25 2.25 0 00-2.25 2.25v.75H6a3 3 0 00-3 3v6a3 3 0 003 3h12a3 3 0 003-3V9a3 3 0 00-3-3h-1.5v-.75A2.25 2.25 0 0014.25 3h-4.5z' },
   { id: 'java', label: 'Java & Engine', icon: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4' },
   { id: 'diagnostics', label: 'Diagnostics', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
 ];
@@ -1894,6 +2189,11 @@ function onWallpaperDimInput(e) {
   applyActiveTheme();
 }
 
+function onWallpaperDimValue(val) {
+  settings.value.wallpaperDim = Number(val);
+  applyActiveTheme();
+}
+
 function resetWallpaperDim() {
   settings.value.wallpaperDim = 0.65;
   applyActiveTheme();
@@ -1985,7 +2285,196 @@ const autoScroll = ref(true);
 const mcLogBox = ref(null);
 const copiedMcAt = ref('');
 
+const zirkyConfig = ref({
+  enabled: true,
+  provider: 'openai',
+  model: '',
+  baseUrl: '',
+  hasApiKey: false,
+  apiKeyMasked: '',
+  hasOpenaiOauth: false,
+  openaiOauthExpiresAt: null,
+});
+const zirkyForm = ref({ enabled: true, provider: 'openai', model: '', apiKey: '', baseUrl: '' });
+const zirkyFocus = ref(null);
+const zirkySaving = ref(false);
+const zirkyOauthBusy = ref(false);
+const zirkySaveStatus = ref('');
+const zirkyModels = ref([]);
+const zirkyModelsLoading = ref(false);
+const zirkyModelsError = ref('');
+const zirkyModelSearch = ref('');
+const zirkyFreeOnly = ref(false);
+
+const FALLBACK_MODELS_BY_PROVIDER = {
+  openrouter: [
+    { id: 'openrouter/auto', name: 'OpenRouter Auto (Best Available)', pricingLabel: 'Auto' },
+  ],
+  openai: [
+    { id: 'gpt-4o-mini', name: 'gpt-4o-mini' },
+    { id: 'gpt-4o', name: 'gpt-4o' },
+    { id: 'o4-mini', name: 'o4-mini' },
+  ],
+  lmstudio: [
+    { id: 'local-model', name: 'Loaded LM Studio Model', pricingLabel: 'Local' },
+  ],
+  ollama: [
+    { id: 'llama3.2', name: 'llama3.2', pricingLabel: 'Local' },
+  ],
+};
+
+const dropdownZirkyModels = computed(() => {
+  const list = zirkyModels.value.length
+    ? zirkyModels.value
+    : (FALLBACK_MODELS_BY_PROVIDER[zirkyForm.value.provider] || []);
+  const current = (zirkyForm.value.model || '').trim();
+  if (current && !list.some((m) => m.id === current)) {
+    return [{ id: current, name: current }, ...list];
+  }
+  return list;
+});
+
+const zirkySelectedDropdown = ref('');
+
+watch(
+  () => zirkyForm.value.model,
+  (val) => {
+    const trimmed = (val || '').trim();
+    if (!trimmed) {
+      zirkySelectedDropdown.value = '';
+    } else if (dropdownZirkyModels.value.some((m) => m.id === trimmed)) {
+      zirkySelectedDropdown.value = trimmed;
+    } else {
+      zirkySelectedDropdown.value = '__custom__';
+    }
+  },
+  { immediate: true }
+);
+
+function onZirkyDropdownChange() {
+  if (zirkySelectedDropdown.value !== '__custom__') {
+    zirkyForm.value.model = zirkySelectedDropdown.value;
+  }
+}
+
+const filteredZirkyModels = computed(() => {
+  const q = zirkyModelSearch.value.trim().toLowerCase();
+  return zirkyModels.value
+    .filter((m) => {
+      if (zirkyFreeOnly.value && !m.isFree) return false;
+      if (!q) return true;
+      return m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q);
+    })
+    .slice(0, 80);
+});
+
+async function fetchZirkyModels() {
+  zirkyModelsLoading.value = true;
+  zirkyModelsError.value = '';
+  try {
+    zirkyModels.value = await invoke('zirky_list_models', {
+      provider: zirkyForm.value.provider || null,
+      baseUrl: zirkyForm.value.baseUrl || null,
+      apiKey: zirkyForm.value.apiKey || null,
+    });
+  } catch (e) {
+    zirkyModels.value = [];
+    zirkyModelsError.value = String(e);
+  } finally {
+    zirkyModelsLoading.value = false;
+  }
+}
+
+async function connectOpenAiSso() {
+  zirkyOauthBusy.value = true;
+  zirkySaveStatus.value = '';
+  try {
+    const cfg = await invoke('zirky_connect_openai_sso');
+    zirkyConfig.value = cfg;
+    zirkyForm.value.provider = cfg.provider;
+    zirkySaveStatus.value = 'Signed in with ChatGPT!';
+    await fetchZirkyModels();
+  } catch (e) {
+    zirkySaveStatus.value = String(e);
+  } finally {
+    zirkyOauthBusy.value = false;
+  }
+}
+
+async function disconnectOpenAiSso() {
+  try {
+    const cfg = await invoke('zirky_disconnect_openai_sso');
+    zirkyConfig.value = cfg;
+    zirkySaveStatus.value = 'Disconnected ChatGPT SSO.';
+  } catch (e) {
+    zirkySaveStatus.value = String(e);
+  }
+}
+
+async function connectOpenRouterSso() {
+  zirkyOauthBusy.value = true;
+  zirkySaveStatus.value = '';
+  try {
+    const cfg = await invoke('zirky_connect_openrouter');
+    zirkyConfig.value = cfg;
+    zirkyForm.value.provider = cfg.provider;
+    zirkySaveStatus.value = 'Connected OpenRouter account!';
+    await fetchZirkyModels();
+  } catch (e) {
+    zirkySaveStatus.value = String(e);
+  } finally {
+    zirkyOauthBusy.value = false;
+  }
+}
+
+async function loadZirkyConfig() {
+  try {
+    const cfg = await invoke('zirky_get_config');
+    zirkyConfig.value = cfg;
+    zirkyForm.value.enabled = cfg.enabled !== false;
+    zirkyForm.value.provider = cfg.provider || 'openai';
+    zirkyForm.value.model = cfg.model || '';
+    zirkyForm.value.baseUrl = cfg.baseUrl || '';
+    zirkyForm.value.apiKey = '';
+    fetchZirkyModels();
+  } catch (e) {
+    console.warn('zirky_get_config failed:', e);
+  }
+}
+
+async function saveZirkyConfig(clearApiKey = false) {
+  zirkySaving.value = true;
+  zirkySaveStatus.value = '';
+  try {
+    const cfg = await invoke('zirky_save_config', {
+      input: {
+        enabled: zirkyForm.value.enabled,
+        provider: zirkyForm.value.provider,
+        model: zirkyForm.value.model || null,
+        apiKey: zirkyForm.value.apiKey || null,
+        baseUrl: zirkyForm.value.baseUrl || null,
+        clearApiKey,
+      },
+    });
+    zirkyConfig.value = cfg;
+    zirkyForm.value.enabled = cfg.enabled !== false;
+    zirkyForm.value.apiKey = '';
+    zirkySaveStatus.value = clearApiKey ? 'API key cleared.' : 'Zirky AI settings saved.';
+    window.dispatchEvent(new Event('zircon:zirky-updated'));
+  } catch (e) {
+    zirkySaveStatus.value = String(e);
+  } finally {
+    zirkySaving.value = false;
+  }
+}
+
 onMounted(async () => {
+  loadZirkyConfig();
+  window.addEventListener('zircon:focus-zirky', (e) => {
+    const focus = e?.detail?.focus || null;
+    activeCategory.value = 'zirky';
+    zirkyFocus.value = focus;
+  });
   try {
     const savedWp = getSavedWallpaperConfig();
     settings.value.motionPreset = savedWp.motionPreset;

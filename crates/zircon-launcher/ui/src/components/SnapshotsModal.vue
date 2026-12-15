@@ -70,7 +70,7 @@
             {{ $t('snapshots.loading') }}
           </div>
 
-          <div v-else-if="snapshots.length === 0" class="text-xs text-slate-500 text-center py-6 border border-dashed border-slate-800 rounded-xl">
+          <div v-else-if="snapshots.length === 0" class="text-xs text-slate-500 text-center py-6 border border-white/10 rounded-xl">
             {{ $t('snapshots.empty') }}
           </div>
 

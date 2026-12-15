@@ -127,24 +127,6 @@ export const BG_THEME_PRESETS = [
     btnSecondaryRgb: '28 37 48',
   },
   {
-    id: 'zircon-light',
-    name: 'Zircon Light',
-    description: 'Signature frosted crystalline light canvas',
-    isLight: true,
-    bg: '#f8fafc',
-    bgRgb: '248 250 252',
-    sidebar: '#f1f5f9',
-    sidebarRgb: '241 245 249',
-    card: '#ffffff',
-    cardRgb: '255 255 255',
-    well: '#e2e8f0',
-    wellRgb: '226 232 240',
-    border: '#cbd5e1',
-    borderRgb: '203 213 225',
-    btnSecondary: '#f1f5f9',
-    btnSecondaryRgb: '241 245 249',
-  },
-  {
     id: 'oled-black',
     name: 'OLED Pure Black',
     description: 'Pitch black with supreme pixel contrast',
@@ -229,31 +211,25 @@ export const BG_THEME_PRESETS = [
     btnSecondary: '#122e20',
     btnSecondaryRgb: '18 46 32',
   },
-  {
-    id: 'solar-sand',
-    name: 'Solar Sand (Light)',
-    description: 'Warm cream canvas with soft natural contrast',
-    isLight: true,
-    bg: '#faf8f5',
-    bgRgb: '250 248 245',
-    sidebar: '#f3ede4',
-    sidebarRgb: '243 237 228',
-    card: '#ffffff',
-    cardRgb: '255 255 255',
-    well: '#f1ebe0',
-    wellRgb: '241 235 224',
-    border: '#e4d8c7',
-    borderRgb: '228 216 199',
-    btnSecondary: '#f0e6d6',
-    btnSecondaryRgb: '240 230 214',
-  },
 ];
 
 export const BACKGROUND_MOTION_PRESETS = [
   {
     id: 'cyber-orbs',
     name: 'Cyber Aurora',
-    description: 'Dynamic ambient glowing spheres synced to your accent color',
+    description: 'Dynamic ambient floating orbs synced to your accent color',
+    category: 'animated',
+  },
+  {
+    id: 'waves',
+    name: 'Fluid Waves',
+    description: 'Smooth layered SVG ribbons tuned to your accent color',
+    category: 'animated',
+  },
+  {
+    id: 'shapes',
+    name: 'Floating Shapes',
+    description: 'Translucent geometric crystals drifting in background space',
     category: 'animated',
   },
   {
@@ -307,18 +283,18 @@ export const GLASS_EFFECTS = [
   {
     id: 'standard',
     name: 'Standard Frost',
-    description: '12px blur with balanced translucency',
-    blur: '12px',
-    cardOpacity: '0.85',
-    borderOpacity: '0.55',
+    description: '20px DexPad frosted glass with balanced clarity',
+    blur: '20px',
+    cardOpacity: '0.52',
+    borderOpacity: '0.68',
   },
   {
     id: 'frosted',
     name: 'Deep Frost',
-    description: '22px blur with high glass transparency',
-    blur: '22px',
-    cardOpacity: '0.68',
-    borderOpacity: '0.7',
+    description: '28px deep translucent smoked glass',
+    blur: '28px',
+    cardOpacity: '0.36',
+    borderOpacity: '0.78',
   },
   {
     id: 'solid',
@@ -340,18 +316,6 @@ export const CURATED_THEMES = [
     card: '#0e1622',
     theme: 'zircon-cyan',
     bgTheme: 'deep-void',
-    buttonStyle: 'rounded',
-    glassEffect: 'standard',
-  },
-  {
-    id: 'zircon-light',
-    name: 'Zircon Light',
-    subtitle: 'Frosted Quartz & Crystal',
-    accent: '#20b2aa',
-    bg: '#f8fafc',
-    card: '#ffffff',
-    theme: 'zircon-cyan',
-    bgTheme: 'zircon-light',
     buttonStyle: 'rounded',
     glassEffect: 'standard',
   },
@@ -458,8 +422,58 @@ function rgbToHex(r, g, b) {
   return '#' + [r, g, b].map(v => clamp(v).toString(16).padStart(2, '0')).join('');
 }
 
+function hexToHslLocal(hex) {
+  const { r: r0, g: g0, b: b0 } = hexToRgb(hex);
+  const r = r0 / 255;
+  const g = g0 / 255;
+  const b = b0 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h /= 6;
+  }
+  return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+
+function hslToRgbArr(h, s, l) {
+  const normH = ((h % 360) + 360) % 360;
+  const normS = Math.max(0, Math.min(100, s)) / 100;
+  const normL = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * normL - 1)) * normS;
+  const x = c * (1 - Math.abs(((normH / 60) % 2) - 1));
+  const m = normL - c / 2;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (normH < 60) [r1, g1, b1] = [c, x, 0];
+  else if (normH < 120) [r1, g1, b1] = [x, c, 0];
+  else if (normH < 180) [r1, g1, b1] = [0, c, x];
+  else if (normH < 240) [r1, g1, b1] = [0, x, c];
+  else if (normH < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [
+    Math.round((r1 + m) * 255),
+    Math.round((g1 + m) * 255),
+    Math.round((b1 + m) * 255),
+  ];
+}
+
+function yiqContrastInk(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 155 ? '#041c1a' : '#ffffff';
+}
+
 /**
- * Dynamically computes bright, deep, and ink variants for any custom hex color.
+ * Dynamically computes bright, deep, and YIQ-safe ink variants for any custom hex color.
  */
 export function generateCustomPalette(hex) {
   const { r, g, b } = hexToRgb(hex);
@@ -474,10 +488,8 @@ export function generateCustomPalette(hex) {
   const deepG = Math.round(g * 0.78);
   const deepB = Math.round(b * 0.78);
 
-  // Ink (dark tint for text on bright accent buttons)
-  const inkR = Math.max(2, Math.round(r * 0.12));
-  const inkG = Math.max(4, Math.round(g * 0.12));
-  const inkB = Math.max(6, Math.round(b * 0.12));
+  const ink = yiqContrastInk(hex);
+  const inkRgbObj = hexToRgb(ink);
 
   return {
     id: 'custom',
@@ -489,8 +501,8 @@ export function generateCustomPalette(hex) {
     brightRgb: `${brightR} ${brightG} ${brightB}`,
     deep: rgbToHex(deepR, deepG, deepB),
     deepRgb: `${deepR} ${deepG} ${deepB}`,
-    ink: rgbToHex(inkR, inkG, inkB),
-    inkRgb: `${inkR} ${inkG} ${inkB}`,
+    ink,
+    inkRgb: `${inkRgbObj.r} ${inkRgbObj.g} ${inkRgbObj.b}`,
     glow: `rgba(${r}, ${g}, ${b}, 0.35)`,
     glowStrong: `rgba(${r}, ${g}, ${b}, 0.5)`,
   };
@@ -571,7 +583,10 @@ export function applyTheme(options = {}) {
     accentObj = THEME_PRESETS.find(p => p.id === themeId) || THEME_PRESETS[0];
   }
 
-  // 2. Background palette
+  // 2. Background palette (light mode disabled; fall back safely if previously cached)
+  if (bgThemeId === 'zircon-light' || bgThemeId === 'solar-sand') {
+    bgThemeId = 'deep-void';
+  }
   let bgObj = null;
   if (bgThemeId === 'custom' && customBg) {
     bgObj = generateCustomBgPalette(customBg, customCardBg);
@@ -592,12 +607,19 @@ export function applyTheme(options = {}) {
   root.dataset.glassEffect = glassObj.id;
   root.dataset.motionPreset = motionPresetId;
 
-  // Toggle Light Mode Class
-  root.classList.toggle('theme-light', Boolean(bgObj.isLight));
+  // Keep Light Mode disabled for now
+  root.classList.remove('theme-light');
 
-  // Set Accent CSS variables
+  // Set Accent CSS variables + DexPad HSL Skew & Specular Tokens
+  const commaRgb = accentObj.rgb.replace(/ /g, ', ');
+  const accentHsl = hexToHslLocal(accentObj.hex);
+  const skew1 = hslToRgbArr(accentHsl.h + 24, Math.min(95, accentHsl.s + 8), Math.min(72, accentHsl.l + 6));
+  const skew2 = hslToRgbArr(accentHsl.h - 28, Math.min(92, accentHsl.s + 5), Math.max(46, accentHsl.l - 6));
+  const skewDeep = hslToRgbArr(accentHsl.h + 10, accentHsl.s, Math.max(22, accentHsl.l - 22));
+
   root.style.setProperty('--color-accent', accentObj.hex);
   root.style.setProperty('--color-accent-rgb', accentObj.rgb);
+  root.style.setProperty('--color-accent-comma', commaRgb);
   root.style.setProperty('--color-accent-bright', accentObj.bright);
   root.style.setProperty('--color-accent-bright-rgb', accentObj.brightRgb);
   root.style.setProperty('--color-accent-deep', accentObj.deep);
@@ -606,8 +628,15 @@ export function applyTheme(options = {}) {
   root.style.setProperty('--color-accent-ink-rgb', accentObj.inkRgb);
   root.style.setProperty('--color-accent-glow', accentObj.glow);
   root.style.setProperty('--color-accent-glow-strong', accentObj.glowStrong);
-  root.style.setProperty('--color-accent-border', `rgba(${accentObj.rgb.replace(/ /g, ', ')}, 0.45)`);
-  root.style.setProperty('--color-accent-focus', `rgba(${accentObj.rgb.replace(/ /g, ', ')}, 0.25)`);
+  root.style.setProperty('--color-accent-border', `rgba(${commaRgb}, 0.45)`);
+  root.style.setProperty('--color-accent-focus', `rgba(${commaRgb}, 0.25)`);
+  root.style.setProperty('--accent-skew-1', `rgb(${skew1.join(', ')})`);
+  root.style.setProperty('--accent-skew-1-rgb', skew1.join(', '));
+  root.style.setProperty('--accent-skew-2', `rgb(${skew2.join(', ')})`);
+  root.style.setProperty('--accent-skew-2-rgb', skew2.join(', '));
+  root.style.setProperty('--accent-skew-deep', `rgb(${skewDeep.join(', ')})`);
+  root.style.setProperty('--glass-tint-val', glassEffectId === 'solid' ? '0' : '0.12');
+  root.style.setProperty('--glass-blur-val', glassObj.blur);
 
   // Set Background & Surface CSS variables
   root.style.setProperty('--color-bg', bgObj.bg);
@@ -707,6 +736,12 @@ export function initTheme() {
     let savedButtonStyle = localStorage.getItem(LOCAL_STORAGE_BUTTON_STYLE_KEY) || 'rounded';
     let savedGlassEffect = localStorage.getItem(LOCAL_STORAGE_GLASS_EFFECT_KEY) || 'standard';
     let savedMotionPreset = localStorage.getItem(LOCAL_STORAGE_MOTION_PRESET_KEY) || 'cyber-orbs';
+    if (!localStorage.getItem('zircon_default_orbs_v1')) {
+      if (savedMotionPreset === 'waves') {
+        savedMotionPreset = 'cyber-orbs';
+      }
+      localStorage.setItem('zircon_default_orbs_v1', '1');
+    }
     let savedWallpaperDim = parseFloat(localStorage.getItem(LOCAL_STORAGE_WALLPAPER_DIM_KEY) || '0.65');
     let savedWallpaperSrc = localStorage.getItem(LOCAL_STORAGE_WALLPAPER_SRC_KEY) || null;
     let savedWallpaperType = localStorage.getItem(LOCAL_STORAGE_WALLPAPER_TYPE_KEY) || 'image';

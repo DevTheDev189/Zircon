@@ -119,7 +119,7 @@
         <!-- Sub-view A: Archive File Drop -->
         <div v-if="importMode === 'archive'" class="flex-1 flex flex-col gap-4 overflow-y-auto pr-1">
           <div
-            class="zircon-drop-zone p-6 text-center text-xs text-slate-400 cursor-pointer rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-cyan-500/60 bg-slate-900/40 transition"
+            class="zircon-drop-zone p-6 text-center text-xs text-slate-400 cursor-pointer rounded-2xl border border-white/15 hover:border-cyan-500/60 bg-slate-900/40 transition"
             @click="$emit('browseArchive')"
             @dragover.prevent
             @drop.prevent="$emit('dropArchive', $event)"

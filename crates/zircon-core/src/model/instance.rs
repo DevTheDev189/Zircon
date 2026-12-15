@@ -97,6 +97,9 @@ pub struct InstanceConfig {
     pub id: String,
     #[serde(default = "default_name")]
     pub name: String,
+    /// URL-safe path slug for single-port path routing (`mc.example.com/<slug>`).
+    #[serde(default)]
+    pub slug: String,
     #[serde(default)]
     pub minecraft_version: String,
     /// IMMUTABLE after creation — no setter exposed to the API!
@@ -204,9 +207,12 @@ impl InstanceConfig {
         internal_mc_port: i32,
         external_mc_port: i32,
     ) -> Self {
+        let name_str = name.into();
+        let slug = normalize_slug(&name_str);
         let mut config = Self {
             id: random_instance_id(),
-            name: name.into(),
+            name: name_str,
+            slug,
             minecraft_version: minecraft_version.into(),
             mod_loader: Some(ModLoaderInfo::new(loader_type, loader_version, None)),
             internal_mc_port,
@@ -282,6 +288,38 @@ impl InstanceConfig {
         let port = if self.external_mc_port > 0 { self.external_mc_port } else { 25565 };
         format!("{fallback_host}:{port}")
     } // end loader_enum
+
+    /// Returns the URL-safe path slug for this instance, falling back through
+    /// `slug` -> `subdomain` -> normalized `name` -> `id`.
+    pub fn effective_slug(&self) -> String {
+        let s = normalize_slug(&self.slug);
+        if !s.is_empty() {
+            return s;
+        }
+        if let Some(sub) = &self.subdomain {
+            let sub_norm = normalize_slug(sub);
+            if !sub_norm.is_empty() {
+                return sub_norm;
+            }
+        }
+        let by_name = normalize_slug(&self.name);
+        if !by_name.is_empty() {
+            return by_name;
+        }
+        self.id.to_ascii_lowercase()
+    }
+
+    /// Resolves the single-port path-based address (`<host>/<slug>`).
+    pub fn resolved_path_address(&self, fallback_host: &str) -> String {
+        let host = self
+            .public_address
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fallback_host);
+        let bare_host = host.trim_end_matches('/');
+        format!("{bare_host}/{}", self.effective_slug())
+    }
     // loader version getter
     /// Loader version string, empty for vanilla installs.
     pub fn loader_version(&self) -> &str {
@@ -296,6 +334,26 @@ impl InstanceConfig {
     pub fn wakeable(&self) -> bool {
         self.last_shutdown_reason.as_deref() == Some(SHUTDOWN_REASON_IDLE)
     }
+}
+
+/// Normalizes a server name or user input into a URL-safe lowercase slug
+/// (e.g. `"Survival SMP"` -> `"survival-smp"`).
+pub fn normalize_slug(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_dash = false;
+    for ch in raw.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
 }
 
 #[cfg(test)]

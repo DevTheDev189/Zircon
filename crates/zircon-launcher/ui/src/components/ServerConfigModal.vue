@@ -1,19 +1,30 @@
 <template>
-  <div
-    v-if="open"
-    class="fixed inset-0 z-50 bg-[#070b0f]/85 backdrop-blur-md flex items-center justify-center p-4 select-none"
-    @click.self="close"
-  >
-
+  <Teleport to="body">
+    <Transition name="z-stage-overlay">
+    <div
+      v-if="open"
+      class="z-modal-backdrop select-none"
+      @click.self="close"
+    >
       <div
-
-        class="w-full max-w-4xl max-h-[90vh] flex flex-col p-6 bg-[#0c0d12] border border-neutral-800 rounded-2xl shadow-2xl shadow-black/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-
+        class="z-stage-card z-modal-dialog w-full max-w-4xl max-h-[90vh] flex flex-col p-6 relative overflow-hidden"
       >
+        <!-- Connected Server Banner Specular Header Glow -->
+        <div
+          v-if="server?.banner || server?.bannerUrl"
+          class="absolute inset-x-0 top-0 h-28 overflow-hidden pointer-events-none opacity-25 z-0"
+        >
+          <img
+            :src="server.banner || server.bannerUrl"
+            alt=""
+            class="w-full h-full object-cover blur-sm"
+          />
+          <div class="absolute inset-0 bg-gradient-to-b from-transparent via-card/65 to-card" />
+        </div>
 
       <!-- Modal Header -->
 
-      <div class="flex items-center justify-between pb-4 border-b border-slate-800/80 mb-4 shrink-0">
+      <div class="relative z-40 flex items-center justify-between pb-4 border-b border-white/10 mb-4 shrink-0">
 
         <div class="min-w-0">
 
@@ -26,11 +37,8 @@
             </h3>
 
             <span
-
               v-if="serverData?.hasBom"
-
-              class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
-
+              class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-accent/15 text-accent-bright border border-accent/35"
             >
 
               {{ $t('server_config.managed_sync') }}
@@ -55,7 +63,7 @@
 
               <span class="text-slate-600">•</span>
 
-              <span class="text-cyan-300 capitalize">{{ serverData.loaderType }} {{ serverData.loaderVersion || '' }}</span>
+              <span class="text-accent-bright capitalize">{{ serverData.loaderType }} {{ serverData.loaderVersion || '' }}</span>
 
             </template>
 
@@ -68,159 +76,86 @@
         <div class="flex items-center gap-2 shrink-0">
 
           <!-- Open Folder split-button dropdown -->
-
-          <div class="relative inline-flex items-stretch rounded-xl overflow-hidden border border-slate-700/80 shadow-sm h-8 bg-slate-900/80">
-
+          <div class="relative inline-flex items-stretch rounded-xl overflow-visible border border-white/15 shadow-sm h-8 bg-white/5">
             <button
-
-              class="hover:bg-slate-800 hover:text-white text-xs px-3 font-semibold text-slate-200 flex items-center gap-1.5 transition-colors"
-
+              class="hover:bg-white/10 hover:text-white text-xs px-3 font-semibold text-slate-200 flex items-center gap-1.5 transition-colors rounded-l-xl cursor-pointer"
               @click="openFolder(null)"
-
               title="Open Server Instance Folder (.minecraft)"
-
             >
-
-              <svg class="w-3.5 h-3.5 text-cyan-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-
+              <svg class="w-3.5 h-3.5 text-accent-bright shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-
               </svg>
-
               <span>{{ $t('server_config.folder_btn') }}</span>
-
             </button>
-
             <button
-
-              class="hover:bg-slate-800 hover:text-white text-xs px-2 border-l border-slate-700/80 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
-
+              class="hover:bg-white/10 hover:text-white text-xs px-2 border-l border-white/12 text-slate-400 hover:text-white flex items-center justify-center transition-colors rounded-r-xl cursor-pointer"
               @click="showOpenFolderDropdown = !showOpenFolderDropdown"
-
               title="Choose Subfolder"
-
             >
-
               <svg class="w-3 h-3 transition-transform" :class="{ 'rotate-180': showOpenFolderDropdown }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-
               </svg>
-
             </button>
-
-
 
             <!-- Dropdown Menu -->
-
-            <div
-
-              v-if="showOpenFolderDropdown"
-
-              class="absolute right-0 top-9 w-52 bg-[#0c141f] border border-slate-700 rounded-xl shadow-2xl py-1.5 z-50 text-xs text-slate-200"
-
-            >
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder(null)">
+            <transition name="dropdown-pop">
+              <div
+                v-if="showOpenFolderDropdown"
+                class="z-popover-glass absolute right-0 top-full mt-1.5 w-52 rounded-2xl p-1.5 z-50 text-xs text-slate-200"
+              >
+                <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder(null)">
 
                 <span>{{ $t('server_config.folder_root') }}</span>
 
                 <span class="text-[10px] text-slate-500 font-mono">.minecraft</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('mods')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('mods')">
                 <span>{{ $t('server_config.folder_mods') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">mods/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('config')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('config')">
                 <span>{{ $t('server_config.folder_config') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">config/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('saves')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('saves')">
                 <span>{{ $t('server_config.folder_saves') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">saves/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('screenshots')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('screenshots')">
                 <span>{{ $t('server_config.folder_screenshots') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">screenshots/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('shaderpacks')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('shaderpacks')">
                 <span>{{ $t('server_config.folder_shaders') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">shaderpacks/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('resourcepacks')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('resourcepacks')">
                 <span>{{ $t('server_config.folder_resourcepacks') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">resourcepacks/</span>
-
               </button>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between" @click="openFolder('logs')">
-
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between transition-colors cursor-pointer" @click="openFolder('logs')">
                 <span>{{ $t('server_config.folder_logs') }}</span>
-
                 <span class="text-[10px] text-slate-500 font-mono">logs/</span>
-
               </button>
-
-              <div class="h-px bg-slate-800 my-1"></div>
-
-              <button class="w-full text-left px-3.5 py-1.5 hover:bg-slate-800/80 flex items-center justify-between text-cyan-300" @click="exportServer">
-
+              <div class="h-px bg-white/10 my-1 mx-2"></div>
+              <button class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 flex items-center justify-between text-accent-bright transition-colors cursor-pointer" @click="exportServer">
                 <span class="flex items-center gap-1.5">
-
-                  <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-
+                  <svg class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-
                   </svg>
-
                   <span>{{ $t('server_config.export_zip') }}</span>
-
                 </span>
-
-                <span class="text-[10px] text-cyan-400 font-mono font-bold">ZIP</span>
-
+                <span class="text-[10px] text-accent-bright font-mono font-bold">ZIP</span>
               </button>
-
             </div>
-
-
+            </transition>
 
           </div>
 
-
-
           <button
-
-            class="text-slate-400 hover:text-white p-2 rounded-xl transition-colors hover:bg-slate-800/80 shrink-0"
-
+            class="text-slate-400 hover:text-white p-2 rounded-xl transition-colors hover:bg-white/10 shrink-0 cursor-pointer"
             title="Close (Esc)"
-
             @click="close"
-
           >
 
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -243,7 +178,7 @@
 
       <!-- Segmented Tab Navigation -->
 
-      <div class="flex items-center mb-4 shrink-0">
+      <div class="relative z-10 flex items-center mb-4 shrink-0">
 
         <div class="z-segmented-track">
 
@@ -255,7 +190,7 @@
 
             :class="{ 'active': activeTab === 'mods' }"
 
-            @click="activeTab = 'mods'"
+            @click="switchTab('mods')"
 
           >
 
@@ -271,7 +206,7 @@
 
             :class="{ 'active': activeTab === 'shaders' }"
 
-            @click="activeTab = 'shaders'"
+            @click="switchTab('shaders')"
 
           >
 
@@ -287,7 +222,7 @@
 
             :class="{ 'active': activeTab === 'resources' || activeTab === 'textures' }"
 
-            @click="activeTab = 'resources'"
+            @click="switchTab('resources')"
 
           >
 
@@ -303,7 +238,7 @@
 
             :class="{ 'active': activeTab === 'export' }"
 
-            @click="activeTab = 'export'"
+            @click="switchTab('export')"
 
           >
 
@@ -317,17 +252,19 @@
 
 
 
-      <!-- Scrollable Tab Content Body -->
+      <!-- Animated Sliding Tab Stage -->
 
-      <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-4">
+      <div class="relative z-10 flex-1 min-h-0">
+
+        <ZPaneTransition :direction="tabDirection">
 
         <!-- ================= TAB: MODS ================= -->
 
-        <template v-if="activeTab === 'mods'">
+        <div v-if="activeTab === 'mods'" key="mods" class="h-full overflow-y-auto pr-1 flex flex-col gap-4">
 
           <!-- Installed & BOM Mods -->
 
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner">
+          <div class="z-well rounded-xl p-4">
 
             <div class="flex items-center justify-between mb-3">
 
@@ -487,9 +424,9 @@
 
                   mod.isCustom
 
-                    ? 'bg-cyan-950/20 border-cyan-500/30 hover:border-cyan-400/60'
+                    ? 'bg-accent/10 border-accent/35 hover:border-accent/60'
 
-                    : 'bg-slate-900/70 border-slate-800/80 hover:border-slate-700',
+                    : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.07] hover:border-accent/35',
 
                   { 'opacity-55': !mod.enabled }
 
@@ -499,7 +436,7 @@
 
                 <!-- Mod Icon -->
 
-                <div class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                <div class="w-8 h-8 rounded-lg bg-well/70 border border-white/12 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
 
                   <img
 
@@ -716,7 +653,7 @@
 
             <div
 
-              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
 
               @dragover.prevent
 
@@ -736,7 +673,7 @@
 
           <!-- Mod Discovery (Modrinth & CurseForge) -->
 
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner">
+          <div class="z-well rounded-xl p-4">
 
             <div class="flex items-center justify-between gap-2 mb-3">
 
@@ -858,7 +795,7 @@
 
                 :key="hit.projectId || hit.id"
 
-                class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex flex-col gap-2 transition hover:border-slate-700"
+                class="bg-white/[0.04] border border-white/10 rounded-xl p-3 flex flex-col gap-2 transition hover:bg-white/[0.07] hover:border-accent/35"
 
               >
 
@@ -1050,15 +987,15 @@
 
           </div>
 
-        </template>
+        </div>
 
 
 
         <!-- ================= TAB: SHADERS ================= -->
 
-        <template v-if="activeTab === 'shaders'">
+        <div v-else-if="activeTab === 'shaders'" key="shaders" class="h-full overflow-y-auto pr-1 flex flex-col gap-4">
 
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-4">
+          <div class="z-well rounded-xl p-4 flex flex-col gap-4">
 
             <div class="flex items-center justify-between">
 
@@ -1162,7 +1099,7 @@
 
             <div
 
-              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
 
               @dragover.prevent
 
@@ -1179,7 +1116,7 @@
           </div>
 
           <!-- Shader Search / Browser Section -->
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-3">
+          <div class="z-well rounded-xl p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <div>
                 <div class="z-section text-white font-bold text-sm">{{ $t('server_config.search_shaders_title') }}</div>
@@ -1246,7 +1183,7 @@
               <div
                 v-for="hit in shaderResults"
                 :key="hit.projectId || hit.id"
-                class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex flex-col gap-2 transition hover:border-slate-700"
+                class="bg-white/[0.04] border border-white/10 rounded-xl p-3 flex flex-col gap-2 transition hover:bg-white/[0.07] hover:border-accent/35"
               >
                 <div class="flex items-start gap-3">
                   <img
@@ -1327,15 +1264,15 @@
             </div>
           </div>
 
-        </template>
+        </div>
 
 
 
         <!-- ================= TAB: RESOURCE PACKS ================= -->
 
-        <template v-if="activeTab === 'resources' || activeTab === 'textures'">
+        <div v-else-if="activeTab === 'resources' || activeTab === 'textures'" key="resources" class="h-full overflow-y-auto pr-1 flex flex-col gap-4">
 
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-4">
+          <div class="z-well rounded-xl p-4 flex flex-col gap-4">
 
             <div class="flex items-center justify-between">
 
@@ -1483,7 +1420,7 @@
 
 
 
-                    <div class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+                    <div class="w-8 h-8 rounded-lg bg-well/70 border border-white/12 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
 
                       <img v-if="rp.iconDataUrl" :src="rp.iconDataUrl" class="w-full h-full object-cover" />
 
@@ -1679,7 +1616,7 @@
 
             <div
 
-              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+              class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
 
               @dragover.prevent
 
@@ -1696,7 +1633,7 @@
           </div>
 
           <!-- Resource Pack Search / Browser Section -->
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-3">
+          <div class="z-well rounded-xl p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <div>
                 <div class="z-section text-white font-bold text-sm">{{ $t('server_config.search_rp_title') }}</div>
@@ -1763,7 +1700,7 @@
               <div
                 v-for="hit in resourceResults"
                 :key="hit.projectId || hit.id"
-                class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 flex flex-col gap-2 transition hover:border-slate-700"
+                class="bg-white/[0.04] border border-white/10 rounded-xl p-3 flex flex-col gap-2 transition hover:bg-white/[0.07] hover:border-accent/35"
               >
                 <div class="flex items-start gap-3">
                   <img
@@ -1844,15 +1781,15 @@
             </div>
           </div>
 
-        </template>
+        </div>
 
 
 
         <!-- ================= TAB: EXPORT ================= -->
 
-        <template v-if="activeTab === 'export'">
+        <div v-else-if="activeTab === 'export'" key="export" class="h-full overflow-y-auto pr-1 flex flex-col gap-4">
 
-          <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-5 shadow-inner flex flex-col gap-4">
+          <div class="z-well rounded-xl p-5 flex flex-col gap-4">
 
             <div>
 
@@ -1947,16 +1884,11 @@
             <div class="flex items-center justify-end pt-2">
 
               <button
-
-                class="z-btn-accent px-4 py-2 text-xs font-bold flex items-center gap-2"
-
+                class="z-btn-accent px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer"
                 :disabled="exporting"
-
                 @click="exportServer"
-
               >
-
-                <span v-if="exporting" class="w-3.5 h-3.5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin"></span>
+                <span v-if="exporting" class="w-3.5 h-3.5 border-2 border-accent-ink border-t-transparent rounded-full animate-spin"></span>
 
                 <svg v-else class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 
@@ -1972,7 +1904,9 @@
 
           </div>
 
-        </template>
+        </div>
+
+        </ZPaneTransition>
 
       </div>
 
@@ -2016,6 +1950,9 @@
 
   </div>
 
+  </Transition>
+  </Teleport>
+
 </template>
 
 
@@ -2023,6 +1960,8 @@
 <script setup>
 
 import { computed, ref, watch } from 'vue';
+
+import { ZPaneTransition } from '@zircon/ui';
 
 import DependencyPromptModal from './DependencyPromptModal.vue';
 
@@ -2064,6 +2003,26 @@ const PACK_FILTER = { name: 'Zip Archive (.zip)', extensions: ['zip'] };
 
 
 const activeTab = ref('mods');
+
+const tabOrder = ['mods', 'shaders', 'resources', 'export'];
+
+const tabDirection = ref('forward');
+
+function switchTab(nextTab) {
+
+  const curIdx = tabOrder.indexOf(activeTab.value === 'textures' ? 'resources' : activeTab.value);
+
+  const nextIdx = tabOrder.indexOf(nextTab);
+
+  if (curIdx !== -1 && nextIdx !== -1 && nextIdx !== curIdx) {
+
+    tabDirection.value = nextIdx > curIdx ? 'forward' : 'back';
+
+  }
+
+  activeTab.value = nextTab;
+
+}
 
 const serverData = ref(null);
 

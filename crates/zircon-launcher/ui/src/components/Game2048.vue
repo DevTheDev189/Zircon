@@ -1,16 +1,12 @@
 <template>
   <div
-    class="game-2048-container flex flex-col h-full select-none rounded-2xl p-4 transition-all duration-300"
-    :class="[
-      embedded
-        ? 'bg-[#080e17]/80 border border-teal-500/25 shadow-xl shadow-black/40 backdrop-blur-md'
-        : 'bg-[#09111c]/95 border border-cyan-500/30 shadow-2xl shadow-black/60 backdrop-blur-lg'
-    ]"
+    class="game-2048-container z-card flex flex-col h-full select-none rounded-2xl p-4 transition-all duration-300"
+    :class="embedded ? 'bg-well/35' : ''"
   >
     <!-- Header: Title, Scores, Actions -->
     <div class="flex items-center justify-between gap-2 mb-3">
       <div class="flex items-center gap-2">
-        <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/15 border border-teal-400/30 text-teal-300">
+        <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/15 border border-accent/35 text-accent-bright">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
             <rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
@@ -20,8 +16,8 @@
         </div>
         <div>
           <div class="flex items-center gap-1.5">
-            <span class="text-xs font-black tracking-wider text-teal-300 uppercase font-mono">2048</span>
-            <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-200 font-bold tracking-tight border border-teal-500/30">
+            <span class="text-xs font-black tracking-wider text-accent-bright uppercase font-mono">2048</span>
+            <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-accent/15 text-accent-bright font-bold tracking-tight border border-accent/35">
               {{ $t('game_2048.badge') || $t('game_2048.minigame') }}
             </span>
           </div>
@@ -32,20 +28,20 @@
       <div class="flex items-center gap-2">
         <!-- Score & Best Boxes -->
         <div class="flex gap-1.5">
-          <div class="px-2.5 py-1 rounded-xl bg-[#0b1420] border border-teal-500/20 text-center min-w-[52px] shadow-sm">
+          <div class="px-2.5 py-1 rounded-xl bg-well/65 border border-white/10 text-center min-w-[52px] shadow-sm">
             <span class="block text-[8px] uppercase tracking-wider text-slate-400 font-bold">{{ $t('game_2048.score') }}</span>
-            <span class="block text-xs font-black text-teal-200 font-mono leading-none mt-0.5">{{ score }}</span>
+            <span class="block text-xs font-black text-accent-bright font-mono leading-none mt-0.5 tabular-nums">{{ score }}</span>
           </div>
-          <div class="px-2.5 py-1 rounded-xl bg-[#0b1420] border border-emerald-500/20 text-center min-w-[52px] shadow-sm">
+          <div class="px-2.5 py-1 rounded-xl bg-well/65 border border-emerald-500/25 text-center min-w-[52px] shadow-sm">
             <span class="block text-[8px] uppercase tracking-wider text-emerald-400/80 font-bold">{{ $t('game_2048.best') }}</span>
-            <span class="block text-xs font-black text-emerald-300 font-mono leading-none mt-0.5">{{ bestScore }}</span>
+            <span class="block text-xs font-black text-emerald-300 font-mono leading-none mt-0.5 tabular-nums">{{ bestScore }}</span>
           </div>
         </div>
 
         <!-- Reset Button -->
         <button
           type="button"
-          class="p-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-teal-500/20 hover:border-teal-400/50 text-slate-300 hover:text-teal-200 transition-all text-xs"
+          class="p-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-accent/20 hover:border-accent/50 text-slate-300 hover:text-white transition-all text-xs cursor-pointer"
           :title="$t('game_2048.restart_tooltip')"
           @click="resetGame"
         >
@@ -57,7 +53,7 @@
         <!-- Hide/Close Button -->
         <button
           type="button"
-          class="p-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-rose-500/20 hover:border-rose-400/60 text-slate-400 hover:text-rose-300 transition-all text-xs"
+          class="p-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-rose-500/20 hover:border-rose-400/60 text-slate-400 hover:text-rose-300 transition-all text-xs cursor-pointer"
           :title="$t('game_2048.close_tooltip') || $t('game_2048.minimize_tooltip')"
           @click="$emit('close')"
         >
@@ -71,7 +67,7 @@
     <!-- 4x4 Square Game Board -->
     <div
       ref="boardRef"
-      class="relative w-full aspect-square max-w-[270px] mx-auto bg-[#04080e] rounded-xl p-2 border border-teal-500/20 shadow-inner touch-none overflow-hidden select-none"
+      class="relative w-full aspect-square max-w-[270px] mx-auto bg-well/75 rounded-xl p-2 border border-white/12 shadow-inner touch-none overflow-hidden select-none"
       tabindex="0"
       @keydown="handleKeyDown"
       @touchstart="handleTouchStart"
@@ -82,7 +78,7 @@
         <div
           v-for="i in 16"
           :key="i"
-          class="rounded-lg bg-[#0c1522]/80 border border-slate-800/80 w-full h-full min-h-0 min-w-0"
+          class="rounded-lg bg-card/50 border border-white/8 w-full h-full min-h-0 min-w-0"
         />
       </div>
 
@@ -95,7 +91,7 @@
           :style="getTilePositionStyle(tile.row, tile.col)"
         >
           <div
-            class="tile-inner w-full h-full flex items-center justify-center rounded-lg font-bold text-center select-none shadow-md backdrop-blur-xs transition-colors"
+            class="tile-inner w-full h-full flex items-center justify-center rounded-lg font-bold text-center select-none shadow-md transition-colors tabular-nums"
             :class="[getTileClass(tile.value), tile.isNew ? 'tile-appear' : '', tile.isMerged ? 'tile-pop' : '']"
           >
             <span
@@ -111,13 +107,13 @@
       <!-- Game Over Overlay -->
       <div
         v-if="gameOver"
-        class="absolute inset-0 z-20 bg-[#05090f]/90 backdrop-blur-md rounded-xl flex flex-col items-center justify-center p-4 text-center animate-fade-in border border-rose-500/30"
+        class="absolute inset-0 z-20 bg-bg/85 backdrop-blur-md rounded-xl flex flex-col items-center justify-center p-4 text-center animate-fade-in border border-rose-500/35"
       >
         <span class="text-[10px] font-black uppercase tracking-widest text-rose-400 mb-1">{{ $t('game_2048.game_over') }}</span>
         <p class="text-sm font-extrabold text-white mb-3">{{ $t('game_2048.no_moves') || $t('game_2048.no_more_moves') }}</p>
         <button
           type="button"
-          class="z-btn-accent text-xs font-bold px-4 py-1.5 rounded-xl shadow-lg hover:shadow-teal-400/30 transition-all active:scale-95"
+          class="z-btn-accent text-xs font-bold px-4 py-1.5 rounded-xl shadow-lg transition-all active:scale-95"
           @click="resetGame"
         >
           {{ $t('game_2048.try_again') }}
@@ -127,14 +123,14 @@
       <!-- Win Overlay (2048 reached) -->
       <div
         v-else-if="gameWon && !dismissedWin"
-        class="absolute inset-0 z-20 bg-[#06151f]/92 backdrop-blur-md rounded-xl flex flex-col items-center justify-center p-4 text-center animate-fade-in border border-teal-400/40 shadow-[0_0_25px_rgba(71,210,201,0.35)]"
+        class="absolute inset-0 z-20 bg-bg/85 backdrop-blur-md rounded-xl flex flex-col items-center justify-center p-4 text-center animate-fade-in border border-accent/45 shadow-[0_0_25px_var(--color-accent-glow)]"
       >
-        <span class="text-[10px] font-black uppercase tracking-widest text-teal-300 mb-1 drop-shadow-[0_0_8px_#47d2c9]">{{ $t('game_2048.victory') }}</span>
+        <span class="text-[10px] font-black uppercase tracking-widest text-accent-bright mb-1">{{ $t('game_2048.victory') }}</span>
         <p class="text-sm font-extrabold text-white mb-3">{{ $t('game_2048.reached_2048') }}</p>
         <div class="flex gap-2">
           <button
             type="button"
-            class="z-btn-ghost text-[11px] font-bold px-3 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
+            class="z-btn-ghost text-[11px] font-bold px-3 py-1.5 rounded-xl border border-white/15 text-slate-300 hover:text-white"
             @click="dismissedWin = true"
           >
             {{ $t('game_2048.keep_going') }}
@@ -153,10 +149,10 @@
     <!-- Footer Controls Hint -->
     <div class="mt-2.5 flex items-center justify-between text-[10px] text-slate-400 font-mono px-1">
       <span class="flex items-center gap-1">
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-teal-300 font-sans font-bold text-[9px]">↑</kbd>
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-teal-300 font-sans font-bold text-[9px]">↓</kbd>
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-teal-300 font-sans font-bold text-[9px]">←</kbd>
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-teal-300 font-sans font-bold text-[9px]">→</kbd>
+        <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">↑</kbd>
+        <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">↓</kbd>
+        <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">←</kbd>
+        <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">→</kbd>
         <span class="ml-1 text-slate-500">{{ $t('game_2048.wasd_hint') || $t('game_2048.or_wasd') }}</span>
       </span>
       <span class="text-slate-500 hover:text-slate-300 cursor-pointer transition-colors" @click="$emit('close')">
@@ -477,33 +473,33 @@ function handleTouchEnd(e) {
   }
 }
 
-// --- Tile Styling (Vibrant Cyberpunk Minecraft Gem Palette) ---
+// --- Tile Styling (Theme-Reactive Specular Gem Progression) ---
 function getTileClass(val) {
   switch (val) {
     case 2:
-      return 'bg-[#0e1f2d] text-teal-200 border border-teal-500/30 shadow-sm';
+      return 'z-tile z-tile-2';
     case 4:
-      return 'bg-[#102a3f] text-teal-100 border border-teal-500/45 shadow-sm';
+      return 'z-tile z-tile-4';
     case 8:
-      return 'bg-[#123854] text-cyan-50 border border-cyan-400/50 shadow-md shadow-cyan-950/50';
+      return 'z-tile z-tile-8';
     case 16:
-      return 'bg-[#14476a] text-white border border-cyan-400/70 shadow-md shadow-cyan-900/50';
+      return 'z-tile z-tile-16';
     case 32:
-      return 'bg-[#0f5c80] text-white border border-teal-400/80 shadow-lg shadow-teal-900/50';
+      return 'z-tile z-tile-32';
     case 64:
-      return 'bg-[#0d738f] text-white border border-emerald-400/80 shadow-lg shadow-emerald-900/60 font-extrabold';
+      return 'z-tile z-tile-64 font-extrabold';
     case 128:
-      return 'bg-[#0a8c9e] text-white border border-emerald-300 shadow-xl shadow-emerald-700/60 font-extrabold';
+      return 'z-tile z-tile-128 font-extrabold';
     case 256:
-      return 'bg-gradient-to-br from-[#0ab4aa] to-[#06847d] text-slate-950 border border-teal-200 shadow-xl shadow-teal-500/50 font-black';
+      return 'z-tile z-tile-256 font-black';
     case 512:
-      return 'bg-gradient-to-br from-[#20d7be] to-[#0bb19d] text-slate-950 border border-white shadow-2xl shadow-teal-400/70 font-black';
+      return 'z-tile z-tile-512 font-black';
     case 1024:
-      return 'bg-gradient-to-br from-[#38ebd5] to-[#12c4b0] text-slate-950 border border-white shadow-2xl shadow-cyan-400/80 font-black';
+      return 'z-tile z-tile-1024 font-black';
     case 2048:
-      return 'bg-gradient-to-br from-[#68fff0] via-[#47d2c9] to-[#14b8a6] text-slate-950 border-2 border-white shadow-[0_0_25px_rgba(71,210,201,0.95)] animate-pulse font-black';
+      return 'z-tile z-tile-2048 font-black animate-pulse';
     default:
-      return 'bg-gradient-to-br from-white via-teal-200 to-emerald-400 text-slate-950 border-2 border-white shadow-[0_0_30px_rgba(255,255,255,0.9)] font-black';
+      return 'z-tile z-tile-max font-black';
   }
 }
 
@@ -539,6 +535,67 @@ defineExpose({
 .tile-wrapper {
   transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1);
   will-change: transform;
+}
+
+.z-tile {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+.z-tile-2 {
+  background: rgba(var(--color-accent-comma, 71, 210, 201), 0.12);
+  border-color: rgba(var(--color-accent-comma, 71, 210, 201), 0.28);
+}
+.z-tile-4 {
+  background: rgba(var(--color-accent-comma, 71, 210, 201), 0.22);
+  border-color: rgba(var(--color-accent-comma, 71, 210, 201), 0.38);
+}
+.z-tile-8 {
+  background: linear-gradient(135deg, rgba(var(--color-accent-comma, 71, 210, 201), 0.34), rgba(var(--accent-skew-1-rgb, 45, 212, 191), 0.24));
+  border-color: rgba(var(--accent-skew-1-rgb, 45, 212, 191), 0.45);
+}
+.z-tile-16 {
+  background: linear-gradient(135deg, rgba(var(--color-accent-comma, 71, 210, 201), 0.48), rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.34));
+  border-color: rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.55);
+}
+.z-tile-32 {
+  background: linear-gradient(135deg, rgba(var(--accent-skew-1-rgb, 45, 212, 191), 0.58), rgba(var(--color-accent-comma, 71, 210, 201), 0.48));
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.z-tile-64 {
+  background: linear-gradient(135deg, rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.72), rgba(var(--color-accent-comma, 71, 210, 201), 0.65));
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow: 0 4px 14px var(--color-accent-glow);
+}
+.z-tile-128 {
+  background: linear-gradient(135deg, var(--color-accent), rgb(var(--accent-skew-1-rgb, 45 212 191)));
+  color: var(--color-accent-ink, #022623);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 6px 18px var(--color-accent-glow);
+}
+.z-tile-256 {
+  background: linear-gradient(135deg, var(--color-accent-bright), rgb(var(--accent-skew-2-rgb, 99 102 241)));
+  color: var(--color-accent-ink, #022623);
+  border-color: rgba(255, 255, 255, 0.65);
+  box-shadow: 0 8px 20px var(--color-accent-glow-strong);
+}
+.z-tile-512 {
+  background: linear-gradient(135deg, rgb(var(--accent-skew-1-rgb, 45 212 191)), var(--color-accent-bright));
+  color: var(--color-accent-ink, #022623);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 8px 22px var(--color-accent-glow-strong);
+}
+.z-tile-1024 {
+  background: linear-gradient(135deg, #ffffff 0%, var(--color-accent-bright) 55%, var(--color-accent) 100%);
+  color: var(--color-accent-ink, #022623);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 10px 24px var(--color-accent-glow-strong);
+}
+.z-tile-2048,
+.z-tile-max {
+  background: linear-gradient(135deg, #ffffff 0%, var(--color-accent-bright) 45%, rgb(var(--accent-skew-1-rgb, 45 212 191)) 100%);
+  color: var(--color-accent-ink, #022623);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 26px var(--color-accent-glow-strong);
 }
 
 /* Pop-in spawn animation on inner tile */

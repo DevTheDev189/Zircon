@@ -76,6 +76,36 @@ pub struct LauncherSettings {
     pub sound_cues: bool,
     /// Preferred UI language code ("en", "es", "pt-BR", etc.).
     pub preferred_locale: String,
+    /// Whether Zirky AI assistant is enabled (defaults to true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_enabled: Option<bool>,
+    /// Zirky AI provider ("openai", "openrouter", "anthropic", "ollama").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_provider: Option<String>,
+    /// Zirky AI model override (e.g. "gpt-4o-mini", "claude-3-5-sonnet-latest").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_model: Option<String>,
+    /// Zirky AI provider API key (not required for local Ollama).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_api_key: Option<String>,
+    /// Optional custom OpenAI-compatible or Ollama base URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_base_url: Option<String>,
+    /// Sign in with ChatGPT OAuth access token (paid plan token sharing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_openai_oauth_access_token: Option<String>,
+    /// Sign in with ChatGPT OAuth refresh token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_openai_oauth_refresh_token: Option<String>,
+    /// Unix timestamp (seconds) when the ChatGPT OAuth access token expires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_openai_oauth_expires_at: Option<u64>,
+    /// Issued OpenAI dynamic client ID (`oaiapp_...`) persisted across logins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_openai_client_id: Option<String>,
+    /// Stable local host identifier (`ext_agent_host_id`) for OpenAI SIWC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_openai_host_id: Option<String>,
 }
 
 impl Default for LauncherSettings {
@@ -105,6 +135,16 @@ impl Default for LauncherSettings {
             colorblind_badges: false,
             sound_cues: true,
             preferred_locale: "en".to_string(),
+            ai_enabled: None,
+            ai_provider: None,
+            ai_model: None,
+            ai_api_key: None,
+            ai_base_url: None,
+            ai_openai_oauth_access_token: None,
+            ai_openai_oauth_refresh_token: None,
+            ai_openai_oauth_expires_at: None,
+            ai_openai_client_id: None,
+            ai_openai_host_id: None,
         }
     }
 }
@@ -286,6 +326,16 @@ mod tests {
             colorblind_badges: true,
             sound_cues: true,
             preferred_locale: "en".to_string(),
+            ai_enabled: None,
+            ai_provider: None,
+            ai_model: None,
+            ai_api_key: None,
+            ai_base_url: None,
+            ai_openai_oauth_access_token: None,
+            ai_openai_oauth_refresh_token: None,
+            ai_openai_oauth_expires_at: None,
+            ai_openai_client_id: None,
+            ai_openai_host_id: None,
         };
         save_to(&file, &original);
         let loaded = load_from(&file);

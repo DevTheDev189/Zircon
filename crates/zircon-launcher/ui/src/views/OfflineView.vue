@@ -1,10 +1,10 @@
 <template>
   <div
-    class="h-full flex flex-col p-5 gap-4"
-    :class="viewMode === 'split' ? 'overflow-hidden' : 'overflow-y-auto'"
+    class="z-stagger-scope z-scroll-pane h-full flex flex-col p-5 gap-4"
+    :class="[viewMode === 'split' ? 'overflow-hidden' : 'overflow-y-auto', { 'is-staggering': staggerActive }]"
   >
     <!-- Master Header & Control Bar -->
-    <div v-if="!isStudioFocused" class="relative z-50 z-card px-4 py-3 flex items-center justify-between gap-3 shrink-0 flex-wrap sm:flex-nowrap transition-all duration-300">
+    <div v-if="!isStudioFocused" class="z-piece-top relative z-50 z-card px-4 py-3 flex items-center justify-between gap-3 shrink-0 flex-wrap sm:flex-nowrap transition-all duration-300">
       <!-- Left: Title, Count, Search, Loader Filter Pills -->
       <div class="flex items-center gap-3 flex-1 min-w-0 flex-wrap">
         <div class="flex items-center gap-2 mr-1">
@@ -53,17 +53,17 @@
         </div>
       </div>
 
-      <!-- Right: Sort, View Switcher, Tools Dropdown, New Instance Button -->
+      <!-- Right: Sort, Tools Dropdown, New Instance Button -->
       <div class="flex items-center gap-2 shrink-0">
         <!-- Sort Dropdown (Recent / Name / Version) -->
         <div class="relative z-50 hidden sm:inline-flex" data-dropdown="sort">
           <button
             type="button"
-            class="z-btn-secondary px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer rounded-xl border border-edge bg-well/70 hover:bg-well hover:border-slate-700 text-slate-200"
+            class="px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
             @click="showSortDropdown = !showSortDropdown"
             :title="$t('offline.sort_recent')"
           >
-            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
             </svg>
             <span>{{ $t('offline.sort_' + sortBy) }}</span>
@@ -75,11 +75,11 @@
           <transition name="dropdown-pop">
             <div
               v-if="showSortDropdown"
-              class="absolute left-0 top-full mt-2 w-44 bg-[#0c1322] border border-white/15 ring-1 ring-cyan-500/30 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95),0_0_25px_rgba(71,210,201,0.2)] p-1.5 z-50 text-xs text-slate-200"
+              class="z-popover-glass absolute right-0 top-full mt-2 w-52 rounded-2xl p-1.5 z-50 text-xs text-slate-200"
             >
-              <div class="absolute top-0 inset-x-3 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent pointer-events-none"></div>
+              <div class="absolute top-0 inset-x-4 h-px bg-gradient-to-r from-transparent via-accent/50 to-transparent pointer-events-none"></div>
 
-              <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-cyan-400/80 font-mono">
+              <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-accent-bright/85 font-mono">
                 Sort Instances
               </div>
 
@@ -92,11 +92,11 @@
                 :key="opt.id"
                 type="button"
                 class="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all duration-150 cursor-pointer"
-                :class="sortBy === opt.id ? 'bg-cyan-500/15 text-white font-semibold border border-cyan-500/30' : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent'"
+                :class="sortBy === opt.id ? 'bg-accent/15 text-white font-semibold border border-accent/35' : 'text-slate-300 hover:text-white hover:bg-white/10 border border-transparent'"
                 @click="sortBy = opt.id; showSortDropdown = false;"
               >
                 <span>{{ opt.label }}</span>
-                <svg v-if="sortBy === opt.id" class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <svg v-if="sortBy === opt.id" class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
               </button>
@@ -104,42 +104,19 @@
           </transition>
         </div>
 
-        <!-- View Switcher (Grid vs Split) -->
-        <div class="flex items-center z-segmented-track p-1">
-          <button
-            class="z-segmented-pill p-1.5 cursor-pointer"
-            :class="{ active: viewMode === 'grid' }"
-            :title="$t('offline.grid_view')"
-            @click="viewMode = 'grid'; isStudioFocused = false;"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-            </svg>
-          </button>
-          <button
-            class="z-segmented-pill p-1.5 cursor-pointer"
-            :class="{ active: viewMode === 'split' }"
-            :title="$t('offline.split_view')"
-            @click="viewMode = 'split'"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm7 1v12h7a1 1 0 001-1V6a1 1 0 00-1-1h-7z" />
-            </svg>
-          </button>
-        </div>
-
         <!-- Tools Dropdown (Migrate, Import, Join) -->
         <div class="relative z-50" data-dropdown="tools">
           <button
-            class="z-btn-secondary px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            type="button"
+            class="px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
             @click="showToolsDropdown = !showToolsDropdown"
             :title="$t('offline.tools_tooltip')"
           >
-            <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
             </svg>
             <span class="hidden sm:inline">{{ $t('offline.tools_btn') }}</span>
-            <svg class="w-3 h-3 transition-transform" :class="{ 'rotate-180': showToolsDropdown }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-3 h-3 transition-transform text-slate-400" :class="{ 'rotate-180': showToolsDropdown }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
             </svg>
           </button>
@@ -147,54 +124,54 @@
           <transition name="dropdown-pop">
             <div
               v-if="showToolsDropdown"
-              class="absolute right-0 top-full mt-2 w-64 bg-[#0c1322] border border-white/15 ring-1 ring-cyan-500/30 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95),0_0_25px_rgba(71,210,201,0.2)] p-1.5 z-50 text-xs text-slate-200"
+              class="z-popover-glass absolute right-0 top-full mt-2 w-64 rounded-2xl p-1.5 z-50 text-xs text-slate-200"
             >
               <!-- Ambient Top Accent Glow -->
-              <div class="absolute top-0 inset-x-4 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent pointer-events-none"></div>
+              <div class="absolute top-0 inset-x-4 h-px bg-gradient-to-r from-transparent via-accent/50 to-transparent pointer-events-none"></div>
 
               <!-- Header label -->
-              <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-cyan-400/80 font-mono">
+              <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-accent-bright/85 font-mono">
                 {{ $t('offline.tools_header') }}
               </div>
 
               <!-- Item 1: Migrate Launchers -->
               <button
-                class="w-full text-left px-3 py-2 rounded-xl hover:bg-cyan-500/15 border border-transparent hover:border-cyan-500/30 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
+                class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 border border-transparent hover:border-white/15 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
                 @click="showMigrationModal = true; showToolsDropdown = false;"
               >
-                <div class="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-cyan-400 group-hover:text-cyan-300 group-hover:bg-cyan-500/20 group-hover:scale-105 transition-all shadow-sm shrink-0">
+                <div class="w-7 h-7 rounded-lg bg-white/5 border border-white/12 flex items-center justify-center text-slate-300 group-hover:text-accent-bright group-hover:border-accent/35 group-hover:scale-105 transition-all shadow-sm shrink-0">
                   <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                   </svg>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="font-semibold text-xs text-white group-hover:text-cyan-200 transition-colors">{{ $t('offline.migrate_launchers') }}</div>
+                  <div class="font-semibold text-xs text-white transition-colors">{{ $t('offline.migrate_launchers') }}</div>
                   <div class="text-[10px] text-slate-400 group-hover:text-slate-300 font-sans truncate">{{ $t('offline.migrate_launchers_sub') }}</div>
                 </div>
               </button>
 
               <!-- Item 2: Import Setup -->
               <button
-                class="w-full text-left px-3 py-2 rounded-xl hover:bg-cyan-500/15 border border-transparent hover:border-cyan-500/30 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
+                class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 border border-transparent hover:border-white/15 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
                 @click="showImportModal = true; showToolsDropdown = false;"
               >
-                <div class="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-cyan-400 group-hover:text-cyan-300 group-hover:bg-cyan-500/20 group-hover:scale-105 transition-all shadow-sm shrink-0">
+                <div class="w-7 h-7 rounded-lg bg-white/5 border border-white/12 flex items-center justify-center text-slate-300 group-hover:text-accent-bright group-hover:border-accent/35 group-hover:scale-105 transition-all shadow-sm shrink-0">
                   <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                   </svg>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="font-semibold text-xs text-white group-hover:text-cyan-200 transition-colors">{{ $t('offline.import_setup') }}</div>
+                  <div class="font-semibold text-xs text-white transition-colors">{{ $t('offline.import_setup') }}</div>
                   <div class="text-[10px] text-slate-400 group-hover:text-slate-300 font-sans truncate">{{ $t('offline.import_setup_sub') }}</div>
                 </div>
               </button>
 
               <!-- Item 3: Join Friend (P2P) -->
               <button
-                class="w-full text-left px-3 py-2 rounded-xl hover:bg-cyan-500/15 border border-transparent hover:border-cyan-500/30 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
+                class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 border border-transparent hover:border-white/15 text-slate-300 hover:text-white flex items-center gap-2.5 transition-all duration-150 group cursor-pointer"
                 @click="showJoinCodeModal = true; showToolsDropdown = false;"
               >
-                <div class="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-cyan-400 group-hover:text-cyan-300 group-hover:bg-cyan-500/20 group-hover:scale-105 transition-all shadow-sm shrink-0">
+                <div class="w-7 h-7 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center text-emerald-300 group-hover:scale-105 transition-all shadow-sm shrink-0">
                   <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
                   </svg>
@@ -219,26 +196,28 @@
       </div>
     </div>
 
-    <!-- Main Content Area -->
-    <div
-      class="flex gap-5 relative z-0"
-      :class="viewMode === 'split' ? 'flex-1 min-h-0 overflow-hidden' : 'w-full min-h-fit'"
-    >
+    <!-- Main Content Area (DexPad Workspace Shell + Grid/Split Slide) -->
+    <Transition name="z-pane-slide" mode="out-in">
       <!-- MODE A: GRID VIEW (when viewMode === 'grid' and not in studio focus) -->
       <div
         v-if="viewMode === 'grid' && !isStudioFocused"
+        key="grid"
         class="flex-1 flex flex-col p-2 -m-2"
       >
         <!-- Cards Grid -->
-        <div
+        <TransitionGroup
           v-if="filteredInstances.length > 0"
-          class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 pb-6"
+          name="z-grid-flip"
+          tag="div"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 pb-6"
         >
-          <!-- Add Instance Tile (matching Skins style) -->
+          <!-- Add Instance Tile -->
           <button
             v-if="!searchQuery"
+            key="add-instance-tile"
             type="button"
-            class="group relative z-card z-card-interactive border-2 border-dashed border-slate-700/60 hover:border-accent/60 p-5 flex flex-col items-center justify-center min-h-[185px] h-full text-center transition-all duration-300 hover:shadow-[0_8px_30px_var(--color-accent-glow)] hover:-translate-y-0.5 cursor-pointer"
+            class="z-card-stagger group relative z-card z-card-interactive border border-white/15 hover:border-accent/60 p-5 flex flex-col items-center justify-center min-h-[246px] h-full text-center transition-all duration-300 hover:shadow-[0_8px_30px_var(--color-accent-glow)] hover:-translate-y-0.5 cursor-pointer"
+            style="--z-stagger: 0;"
             :title="$t('offline.create_tile_tooltip')"
             @click="openNewInstance('scratch')"
           >
@@ -256,8 +235,10 @@
           </button>
 
           <InstanceCard
-            v-for="instance in filteredInstances"
+            v-for="(instance, idx) in filteredInstances"
             :key="instance.id"
+            class="z-card-stagger"
+            :style="{ '--z-stagger': idx + 1 }"
             :instance="instance"
             :selected="viewMode === 'split' && selected?.id === instance.id"
             :banner-url="instanceBanner(instance)"
@@ -274,10 +255,10 @@
             @export-mrpack="exportMrpackCard"
             @delete="deleteInstanceById"
           />
-        </div>
+        </TransitionGroup>
 
         <!-- Empty State for Grid View -->
-        <div v-else class="flex-1 min-h-[360px] flex flex-col items-center justify-center text-center p-8">
+        <div v-else class="z-piece-bottom flex-1 min-h-[360px] flex flex-col items-center justify-center text-center p-8">
           <div class="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-4 shadow-[0_0_20px_rgba(71,210,201,0.2)]">
             <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -322,22 +303,32 @@
         </div>
       </div>
 
-      <!-- MODE B: SPLIT VIEW SIDEBAR (only when viewMode === 'split') -->
+      <!-- MODE B: SPLIT / STUDIO WORKSPACE (parts cleanly when modal opens) -->
       <div
-        v-if="viewMode === 'split'"
-        class="w-[300px] min-w-[300px] z-card flex flex-col p-3.5 shrink-0"
+        v-else
+        :key="viewMode === 'split' ? 'split' : 'studio'"
+        class="z-workspace-shell flex gap-5 relative z-0"
+        :class="[
+          viewMode === 'split' ? 'flex-1 min-h-0 overflow-hidden' : 'w-full min-h-fit',
+          { 'is-parted': isAnyModalOpen }
+        ]"
       >
-        <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
-          <div
-            v-for="instance in filteredInstances"
-            :key="instance.id"
-            class="relative flex items-center gap-3 border rounded-xl p-3 cursor-pointer transition-all duration-200"
-            :class="
-              selected?.id === instance.id
-                ? 'border-accent bg-[#111c29] shadow-[0_0_16px_var(--color-accent-glow)]'
-                : 'border-slate-800/80 bg-[#070b10]/60 hover:border-accent/40 hover:shadow-[0_0_10px_var(--color-accent-glow)] hover:bg-[#121d2b]'
-            "
-            @click="selectInstance(instance)"
+        <!-- Split Sidebar (only when viewMode === 'split') -->
+        <div
+          v-if="viewMode === 'split'"
+          class="z-workspace-pane-left w-[300px] min-w-[300px] z-card flex flex-col p-3.5 shrink-0"
+        >
+          <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
+            <div
+              v-for="instance in filteredInstances"
+              :key="instance.id"
+              class="relative flex items-center gap-3 border rounded-xl p-3 cursor-pointer transition-all duration-200"
+              :class="
+                selected?.id === instance.id
+                  ? 'border-accent/60 bg-accent/15 shadow-[0_0_16px_var(--color-accent-glow)]'
+                  : 'border-white/10 bg-well/40 hover:border-accent/40 hover:bg-well/65'
+              "
+              @click="selectInstance(instance)"
           >
             <span
               v-if="selected?.id === instance.id"
@@ -371,7 +362,7 @@
       <!-- Right / Studio Detail & Management Pane -->
       <div
         v-if="viewMode === 'split' || isStudioFocused"
-        class="z-card flex flex-col p-5"
+        class="z-piece-bottom z-scroll-pane z-workspace-pane-right z-card flex flex-col p-5"
         :class="viewMode === 'split' ? 'flex-1 min-w-0 min-h-0 overflow-y-auto' : 'w-full shrink-0 min-h-fit'"
       >
         <!-- Studio Mode Breadcrumb Header -->
@@ -425,7 +416,7 @@
                 </span>
                 <button
                   type="button"
-                  class="text-[11px] font-sans px-2 py-0.5 rounded-lg border border-slate-700/80 hover:border-cyan-500/50 bg-[#070b10]/60 hover:bg-cyan-500/10 text-slate-300 hover:text-cyan-300 transition-colors flex items-center gap-1 cursor-pointer"
+                  class="text-[11px] font-sans px-2 py-0.5 rounded-lg border border-white/15 hover:border-accent/50 bg-well/50 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-colors flex items-center gap-1 cursor-pointer"
                   title="Change Minecraft or mod loader version"
                   @click="openEditInstanceModal"
                 >
@@ -492,17 +483,16 @@
                   </button>
                 </div>
 
-                <!-- Dropdown Menu -->
-                <transition name="dropdown-pop">
-                  <div
-                    v-if="showOpenFolderDropdown"
-                    class="absolute left-0 top-full mt-1.5 w-60 bg-[#0c1322] border border-white/15 ring-1 ring-cyan-500/30 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95),0_0_25px_rgba(71,210,201,0.2)] p-1.5 z-50 text-xs text-slate-200"
-                  >
-                    <div class="absolute top-0 inset-x-3 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent pointer-events-none"></div>
+            <transition name="dropdown-pop">
+              <div
+                v-if="showOpenFolderDropdown"
+                class="z-popover-glass absolute left-0 top-full mt-1.5 w-60 rounded-2xl p-1.5 z-50 text-xs text-slate-200"
+              >
+                <div class="absolute top-0 inset-x-3 h-px bg-gradient-to-r from-transparent via-accent/50 to-transparent pointer-events-none"></div>
 
-                    <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-cyan-400/80 font-mono">
-                      Directories
-                    </div>
+                <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-accent-bright/85 font-mono">
+                  Directories
+                </div>
 
                     <button
                       v-for="item in [
@@ -531,13 +521,13 @@
                 </transition>
               </div>
 
-              <!-- Host for Friends Co-Op (On-Brand Cyan) -->
+              <!-- Host for Friends Co-Op (Semantic Emerald) -->
               <button
-                class="text-xs px-3 h-8 rounded-xl font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+                class="text-xs px-3 h-8 rounded-xl font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
                 @click="openCoopModal"
                 :title="$t('offline.host_for_friends_tooltip')"
               >
-                <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                 </svg>
                 <span>{{ $t('offline.host_for_friends') }}</span>
@@ -577,9 +567,9 @@
                 <transition name="dropdown-pop">
                   <div
                     v-if="showActionsDropdown"
-                    class="absolute left-0 top-full mt-1.5 w-64 bg-[#0c1322] border border-white/15 ring-1 ring-cyan-500/30 rounded-2xl shadow-[0_25px_60px_rgba(0,0,0,0.95),0_0_25px_rgba(71,210,201,0.2)] p-1.5 z-50 text-xs max-h-[calc(100vh-220px)] overflow-y-auto custom-scrollbar"
+                    class="z-popover-glass absolute left-0 top-full mt-1.5 w-64 rounded-2xl p-1.5 z-50 text-xs max-h-[calc(100vh-220px)] overflow-y-auto custom-scrollbar"
                   >
-                    <div class="absolute top-0 inset-x-3 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent pointer-events-none"></div>
+                    <div class="absolute top-0 inset-x-3 h-px bg-gradient-to-r from-transparent via-accent/50 to-transparent pointer-events-none"></div>
 
                     <!-- Group 1: Manage & Versioning -->
                     <div class="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-cyan-400/80 font-mono">
@@ -718,7 +708,7 @@
                 type="button"
                 class="z-segmented-pill shrink-0 whitespace-nowrap"
                 :class="{ 'active': activeTab === 'mods' }"
-                @click="activeTab = 'mods'"
+                @click="switchTab('mods')"
               >
                 {{ $t('server_config.tab_mods', { count: mods.length }) }}
               </button>
@@ -726,7 +716,7 @@
                 type="button"
                 class="z-segmented-pill shrink-0 whitespace-nowrap"
                 :class="{ 'active': activeTab === 'shaders' }"
-                @click="activeTab = 'shaders'"
+                @click="switchTab('shaders')"
               >
                 {{ $t('server_config.tab_shaders', { count: detailedPacks?.shaderpacks?.length || 0 }) }}
               </button>
@@ -734,7 +724,7 @@
                 type="button"
                 class="z-segmented-pill shrink-0 whitespace-nowrap"
                 :class="{ 'active': activeTab === 'resources' || activeTab === 'textures' }"
-                @click="activeTab = 'resources'"
+                @click="switchTab('resources')"
               >
                 {{ $t('server_config.tab_resourcepacks', { count: detailedPacks?.resourcepacks?.length || 0 }) }}
               </button>
@@ -742,7 +732,7 @@
                 type="button"
                 class="z-segmented-pill shrink-0 whitespace-nowrap"
                 :class="{ 'active': activeTab === 'worlds' }"
-                @click="activeTab = 'worlds'; loadWorlds();"
+                @click="switchTab('worlds'); loadWorlds();"
               >
                 {{ $t('offline.tab_worlds', { count: worldsList.length }) }}
               </button>
@@ -750,7 +740,7 @@
                 type="button"
                 class="z-segmented-pill shrink-0 whitespace-nowrap"
                 :class="{ 'active': activeTab === 'screenshots' }"
-                @click="activeTab = 'screenshots'; loadScreenshots();"
+                @click="switchTab('screenshots'); loadScreenshots();"
               >
                 {{ $t('offline.tab_screenshots', { count: screenshotsList.length }) }}
               </button>
@@ -759,11 +749,12 @@
         </div>
 
 
-        <!-- Tab contents -->
-        <div class="flex flex-col gap-4 relative z-10 pb-6 shrink-0 min-h-fit">
+        <!-- Animated Sliding Tab Stage -->
+        <div class="relative z-10 pb-6 shrink-0 min-h-fit overflow-hidden">
+          <Transition :name="tabSlideDirection === 'forward' ? 'z-pane-slide' : 'z-pane-back-slide'" mode="out-in">
           <!-- ================= TAB: MODS ================= -->
-          <template v-if="activeTab === 'mods'">
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+          <div v-if="activeTab === 'mods'" key="mods" class="flex flex-col gap-4">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center gap-2.5">
                   <div class="z-section text-white font-bold text-sm">{{ $t('offline.installed_mods', { count: mods.length }) }}</div>
@@ -1015,7 +1006,7 @@
 
               <!-- Custom upload / drop zone -->
               <div
-                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
                 @dragover.prevent
                 @drop.prevent="onModDrop"
               >
@@ -1024,7 +1015,7 @@
             </div>
 
             <!-- Mod Discovery: Modrinth & CurseForge -->
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="z-section text-white font-bold text-sm">{{ $t('offline.search_mods_title') }}</div>
                 <!-- Provider toggle pills -->
@@ -1180,18 +1171,32 @@
                         {{ v.versionNumber || v.name || v.fileName }}
                       </option>
                     </select>
+                    <button
+                      type="button"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 shrink-0 cursor-pointer transition-colors"
+                      @click="toggleRichDetails(hit)"
+                    >
+                      {{ expandedModDetails[hit.projectId || hit.id] ? '▴ Hide Details' : '▾ Details' }}
+                    </button>
                   </div>
+
+                  <ZRichModDetails
+                    v-if="expandedModDetails[hit.projectId || hit.id]"
+                    :details="richDetailsCache[hit.projectId || hit.id] || null"
+                    :loading="Boolean(richDetailsLoading[hit.projectId || hit.id])"
+                    :error="richDetailsError[hit.projectId || hit.id] || ''"
+                  />
                 </div>
                 <div v-if="!modSearchBusy && modSearchDone && modResults.length === 0" class="text-xs text-slate-500 py-2">
                   No mods found for query on {{ modProvider === 'curseforge' ? 'CurseForge' : 'Modrinth' }}.
                 </div>
               </div>
             </div>
-          </template>
+          </div>
 
           <!-- ================= TAB: SHADERS ================= -->
-          <template v-else-if="activeTab === 'shaders'">
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+          <div v-else-if="activeTab === 'shaders'" key="shaders" class="flex flex-col gap-4">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="z-section mb-2 text-white font-bold text-sm">{{ $t('offline.active_shaderpack') }}</div>
               <select v-model="activeShaderpack" class="z-input mb-4 text-xs" @change="onShaderpackChange">
                 <option value="">{{ $t('offline.no_shaders') }}</option>
@@ -1227,7 +1232,7 @@
 
               <!-- Custom upload / drop zone for shaders -->
               <div
-                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
                 @dragover.prevent
                 @drop.prevent="onShaderDrop"
               >
@@ -1236,7 +1241,7 @@
             </div>
 
             <!-- Shaders Discovery: Modrinth & CurseForge -->
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="z-section text-white font-bold text-sm">{{ $t('offline.search_shaders_title') }}</div>
                 <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-0.5">
@@ -1365,11 +1370,11 @@
                 </div>
               </div>
             </div>
-          </template>
+          </div>
 
           <!-- ================= TAB: RESOURCE PACKS ================= -->
-          <template v-else-if="activeTab === 'resources' || activeTab === 'textures'">
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+          <div v-else-if="activeTab === 'resources' || activeTab === 'textures'" key="resources" class="flex flex-col gap-4">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between mb-2">
                 <div>
                   <div class="z-section text-white font-bold text-sm">{{ $t('offline.active_resourcepacks', { count: activeResourcepacksList.length }) }}</div>
@@ -1535,7 +1540,7 @@
 
               <!-- Custom upload / drop zone for resource packs -->
               <div
-                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed border-slate-800 hover:border-cyan-500/50 transition"
+                class="zircon-drop-zone p-4 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-white/15 hover:border-cyan-500/50 transition"
                 @dragover.prevent
                 @drop.prevent="onResourceDrop"
               >
@@ -1544,7 +1549,7 @@
             </div>
 
             <!-- Resource Packs Discovery: Modrinth & CurseForge -->
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner shrink-0 min-h-fit">
+            <div class="z-well rounded-xl p-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="z-section text-white font-bold text-sm">{{ $t('offline.search_rp_title') }}</div>
                 <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-xl p-0.5">
@@ -1673,11 +1678,11 @@
                 </div>
               </div>
             </div>
-          </template>
+          </div>
 
           <!-- ================= TAB: WORLDS & SAVES ================= -->
-          <template v-else-if="activeTab === 'worlds'">
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-4 shrink-0 min-h-fit">
+          <div v-else-if="activeTab === 'worlds'" key="worlds" class="flex flex-col gap-4">
+            <div class="z-well rounded-xl p-4 flex flex-col gap-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
                   <div class="z-section text-white font-bold text-sm">{{ $t('offline.singleplayer_worlds', { count: worldsList.length }) }}</div>
@@ -1800,11 +1805,11 @@
                 {{ $t('offline.no_worlds') }}
               </div>
             </div>
-          </template>
+          </div>
 
           <!-- ================= TAB: SCREENSHOTS ================= -->
-          <template v-else-if="activeTab === 'screenshots'">
-            <div class="bg-[#070b10] border border-slate-800/90 rounded-xl p-4 shadow-inner flex flex-col gap-4 shrink-0 min-h-fit">
+          <div v-else-if="activeTab === 'screenshots'" key="screenshots" class="flex flex-col gap-4">
+            <div class="z-well rounded-xl p-4 flex flex-col gap-4 shrink-0 min-h-fit">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
                   <div class="z-section text-white font-bold text-sm">{{ $t('offline.screenshots_gallery', { count: screenshotsList.length }) }}</div>
@@ -1868,7 +1873,8 @@
                 No screenshots found. Press <code class="text-cyan-300 font-mono">F2</code> in-game to capture screenshots!
               </div>
             </div>
-          </template>
+          </div>
+          </Transition>
         </div>
       </template>
 
@@ -1877,7 +1883,8 @@
         Select an instance to manage mods, shaders &amp; texture packs.
       </div>
     </div>
-  </div>
+      </div>
+    </Transition>
 
     <!-- ================= MODAL: CURSEFORGE COUNTDOWN & DROP ================= -->
     <PackSyncModal
@@ -2176,7 +2183,10 @@
 
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePageStagger } from '../lib/useStagger';
+const { staggerActive } = usePageStagger();
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { ZRichModDetails } from '@zircon/ui';
 import InstanceCard from '../components/offline/InstanceCard.vue';
 import InstanceCreationModal from '../components/offline/InstanceCreationModal.vue';
 import EditInstanceModal from '../components/offline/EditInstanceModal.vue';
@@ -2223,6 +2233,36 @@ const instanceArtworks = ref({});
 const selected = ref(null);
 const selectedDir = ref('');
 const activeTab = ref('mods'); // 'mods' | 'shaders' | 'textures' | 'worlds' | 'screenshots'
+const tabOrder = ['mods', 'shaders', 'resources', 'worlds', 'screenshots'];
+const tabSlideDirection = ref('forward');
+function switchTab(nextTab) {
+  const curIdx = tabOrder.indexOf(activeTab.value === 'textures' ? 'resources' : activeTab.value);
+  const nextIdx = tabOrder.indexOf(nextTab);
+  if (curIdx !== -1 && nextIdx !== -1 && nextIdx !== curIdx) {
+    tabSlideDirection.value = nextIdx > curIdx ? 'forward' : 'back';
+  }
+  activeTab.value = nextTab;
+}
+
+const isAnyModalOpen = computed(() =>
+  Boolean(
+    showNewDialog.value ||
+      showMigrationModal.value ||
+      showImportModal.value ||
+      showShareModal.value ||
+      showJoinCodeModal.value ||
+      showAuditModal.value ||
+      showCouchCoopModal.value ||
+      showKeybindModal.value ||
+      showBackupsDialog.value ||
+      showEditInstanceModal.value ||
+      showSnapshotsModal.value ||
+      showCoopModal.value ||
+      curseforgeModal.value?.open ||
+      dependencyModalOpen.value ||
+      showServerPacksModal.value
+  )
+);
 
 
 watch(
@@ -2469,6 +2509,34 @@ async function onInstanceUpdated(updated) {
 function closeImportModal() {
   showImportModal.value = false;
   droppedMrpackPath.value = '';
+}
+
+const expandedModDetails = ref({});
+const richDetailsCache = ref({});
+const richDetailsLoading = ref({});
+const richDetailsError = ref({});
+
+async function toggleRichDetails(hit) {
+  const pid = String(hit.projectId || hit.id || '');
+  if (!pid) return;
+  const next = !expandedModDetails.value[pid];
+  expandedModDetails.value[pid] = next;
+  if (!next || richDetailsCache.value[pid] || richDetailsLoading.value[pid]) return;
+
+  richDetailsLoading.value[pid] = true;
+  richDetailsError.value[pid] = '';
+  try {
+    const origin = hit.origin || modProvider.value || 'modrinth';
+    const mcVersion = selected.value?.minecraftVersion || null;
+    const rawLoader = selected.value?.modLoader?.type || '';
+    const loader = rawLoader.toLowerCase() === 'vanilla' ? null : rawLoader.toLowerCase() || null;
+    const details = await api.getModRichDetails(origin, pid, mcVersion, loader);
+    richDetailsCache.value[pid] = details;
+  } catch (e) {
+    richDetailsError.value[pid] = e?.message || String(e);
+  } finally {
+    richDetailsLoading.value[pid] = false;
+  }
 }
 
 async function onInstancesMigrated(newInstances) {

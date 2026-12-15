@@ -250,15 +250,40 @@ pub async fn update_instance(
     }
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct DeleteInstanceRequest {
+    pub password: String,
+}
+
 /// DELETE /api/instances/{id}
 pub async fn delete_instance(
     State(state): State<AppState>,
+    user: crate::web::auth::CurrentUser,
     Path(id): Path<String>,
+    body: Option<Json<DeleteInstanceRequest>>,
 ) -> Result<StatusCode, ApiError> {
+    let password = body
+        .map(|b| b.0.password)
+        .unwrap_or_default();
+    if password.is_empty() || !state.auth.authenticate(&user.username, &password) {
+        state.audit.log(
+            &user.username,
+            "INSTANCE_DELETE_DENIED",
+            &format!("Invalid admin password for instance {id}"),
+        );
+        return Err(ApiError::Unauthorized(
+            "Valid admin password required to delete an instance".to_string(),
+        ));
+    }
     let deleted = state.instances.delete_instance(&id).await?;
     if !deleted {
         return Err(ApiError::NotFound("Instance not found".to_string()));
     }
+    state.audit.log(
+        &user.username,
+        "INSTANCE_DELETED",
+        &format!("Deleted instance {id}"),
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 

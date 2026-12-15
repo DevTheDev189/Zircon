@@ -56,6 +56,32 @@ pub(crate) fn server_base_url(host: &str, port: u16, use_https: bool) -> Result<
     }
 }
 
+/// Generates fallback candidate base URLs for probing and status calls,
+/// prioritizing `/{slug}` when a path slug is present.
+pub(crate) fn candidate_base_urls_with_slug(
+    host: &str,
+    port: u16,
+    slug: Option<&str>,
+    use_https: bool,
+) -> Vec<String> {
+    let mut urls = Vec::new();
+    if let Some(s) = slug.map(str::trim).filter(|s| !s.is_empty()) {
+        if use_https {
+            urls.push(format!("https://{host}/{s}"));
+            urls.push(format!("http://{host}:{port}/{s}"));
+        } else {
+            urls.push(format!("http://{host}:{port}/{s}"));
+            urls.push(format!("https://{host}/{s}"));
+        }
+    }
+    for u in candidate_base_urls(host, port, use_https) {
+        if !urls.contains(&u) {
+            urls.push(u);
+        }
+    }
+    urls
+}
+
 /// Generates fallback candidate base URLs for probing and status calls.
 pub(crate) fn candidate_base_urls(host: &str, port: u16, use_https: bool) -> Vec<String> {
     let mut urls = Vec::new();
@@ -326,7 +352,8 @@ pub async fn probe_server(
     let clean_addr = address.trim().to_string();
     let is_explicit_https = clean_addr.to_lowercase().starts_with("https://");
     let is_explicit_http = clean_addr.to_lowercase().starts_with("http://");
-    let (host, port) = servers::parse_server_address(&clean_addr);
+    let parsed = servers::parse_server_address_with_slug(&clean_addr);
+    let (host, port, slug) = (parsed.host, parsed.port, parsed.slug);
     let url_host = servers::format_host(&host);
     let is_local = servers::is_loopback_host(&host);
 
@@ -344,7 +371,7 @@ pub async fn probe_server(
         };
 
         for use_https in schemes {
-            for base_url in candidate_base_urls(&url_host, port, use_https) {
+            for base_url in candidate_base_urls_with_slug(&url_host, port, slug.as_deref(), use_https) {
                 if let Ok(bom) = fetch_bom(&state.http, &base_url).await {
                     let wrapper = fetch_wrapper_status(&state.http, &base_url).await;
                     return (Some(bom), wrapper, use_https);

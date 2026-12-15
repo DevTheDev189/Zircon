@@ -33,8 +33,11 @@ let group = null;
 let material = null;
 let capeMesh = null;
 let capeMaterial = null;
+let fillLight = null;
 let animationId = null;
 let resizeObserver = null;
+let lastWidth = 0;
+let lastHeight = 0;
 let dragging = false;
 let lastX = 0;
 let lastY = 0;
@@ -362,13 +365,34 @@ function resetSkin() {
 
 // ---- Render loop / interaction ---------------------------------------------
 function resize() {
-  if (!renderer || !container.value) return;
-  const w = container.value.clientWidth || 300;
-  const h = container.value.clientHeight || 400;
-  if (w === 0 || h === 0) return;
+  if (!renderer || !container.value || !camera) return;
+  const w = container.value.clientWidth;
+  const h = container.value.clientHeight;
+  if (w <= 0 || h <= 0) return;
+  // Skip redundant setSize calls so Three.js doesn't wipe the WebGL backbuffer on tab switches
+  if (w === lastWidth && h === lastHeight) return;
+  lastWidth = w;
+  lastHeight = h;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (scene) {
+    renderer.render(scene, camera);
+  }
+}
+
+function syncAccentLight() {
+  if (!fillLight) return;
+  const accentHex = getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-accent')
+    .trim();
+  if (accentHex) {
+    try {
+      fillLight.color.set(accentHex);
+    } catch {
+      // Keep previous tint if custom property is not ready
+    }
+  }
 }
 
 function animate() {
@@ -446,12 +470,14 @@ watch(
   }
 );
 
-defineExpose({ updateSkin, resetSkin, setVariant, updateCape: applyCape });
+defineExpose({ updateSkin, resetSkin, setVariant, updateCape: applyCape, resize });
 
 onMounted(() => {
   const mount = container.value;
   const w = mount.clientWidth || 360;
   const h = mount.clientHeight || 440;
+  lastWidth = mount.clientWidth || 0;
+  lastHeight = mount.clientHeight || 0;
 
   currentVariant = props.variant || 'classic';
 
@@ -459,9 +485,10 @@ onMounted(() => {
     canvas: canvas.value,
     antialias: true,
     alpha: true,
+    preserveDrawingBuffer: true,
   });
   renderer.setSize(w, h, false);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   scene = new THREE.Scene();
@@ -469,14 +496,15 @@ onMounted(() => {
   camera.position.set(0, 16, 46);
   camera.lookAt(0, 13, 0);
 
-  // Soft key light + luminous cyan rim light
+  // Soft key light + dynamic theme accent rim light
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
   key.position.set(10, 30, 20);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x47d2c9, 0.6);
-  fill.position.set(-15, 10, -12);
-  scene.add(fill);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  fillLight = new THREE.DirectionalLight(0x47d2c9, 0.6);
+  fillLight.position.set(-15, 10, -12);
+  scene.add(fillLight);
+  syncAccentLight();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.42));
 
   // Soft ground shadow
   const shadow = new THREE.Mesh(
@@ -530,6 +558,7 @@ onMounted(() => {
 });
 
 onActivated(() => {
+  syncAccentLight();
   resize();
 });
 

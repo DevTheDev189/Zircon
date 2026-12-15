@@ -142,10 +142,16 @@ pub(crate) async fn run_online_flow(
         ));
     }
 
-    let (host, port) = servers::parse_server_address(address);
+    let parsed = servers::parse_server_address_with_slug(address);
+    let (host, port, slug) = (parsed.host, parsed.port, parsed.slug);
     // IPv6 literals need square brackets in URLs and quick-play targets.
     let url_host = servers::format_host(&host);
-    let candidates = candidate_base_urls(&url_host, port, use_https);
+    let candidates = super::servers::candidate_base_urls_with_slug(
+        &url_host,
+        port,
+        slug.as_deref(),
+        use_https,
+    );
     let mut base_url = candidates
         .first()
         .cloned()
@@ -157,7 +163,7 @@ pub(crate) async fn run_online_flow(
         }
     }
     emit_status(app, format!("Server: {base_url}"));
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_with_slug(&host, port, slug.as_deref());
     std::fs::create_dir_all(&game_dir)?;
 
     // --- wake up a sleeping Zircon instance (idle shutdown) ---
@@ -516,7 +522,18 @@ pub(crate) async fn run_online_flow(
     } else {
         name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&address)
     };
-    let server_addr = format!("{url_host}:{port}");
+    let (connect_host, connect_port) = if let Some(ref s) = slug {
+        let (relay_port, _relay_handle) = crate::launch::relay::start_handshake_tagging_relay(
+            host.clone(),
+            port,
+            s.clone(),
+        )
+        .await?;
+        ("127.0.0.1".to_string(), relay_port)
+    } else {
+        (url_host.clone(), port)
+    };
+    let server_addr = format!("{connect_host}:{connect_port}");
     let _ = crate::launch::servers_dat::ensure_server_entry(
         &game_dir,
         canonical_name,
@@ -533,8 +550,8 @@ pub(crate) async fn run_online_flow(
             &session,
             Some(&java_args),
             &game_dir,
-            &url_host,
-            port as i32,
+            &connect_host,
+            connect_port as i32,
             Some(display_opts),
             Some(output),
         )

@@ -346,6 +346,77 @@ pub async fn modrinth_versions(
     Ok(Json(serde_json::json!({ "versions": mapped })))
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct RichDetailsParams {
+    pub origin: Option<String>,
+    #[serde(rename = "projectId")]
+    pub project_id: Option<String>,
+    #[serde(rename = "mcVersion")]
+    pub mc_version: Option<String>,
+    pub loader: Option<String>,
+}
+
+static RICH_MOD_CACHE: std::sync::OnceLock<dashmap::DashMap<String, zircon_core::api::RichModDetails>> =
+    std::sync::OnceLock::new();
+
+/// GET /api/mods/details?origin=&projectId=&mcVersion=&loader= — cached rich mod details.
+pub async fn mod_rich_details(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(params): Query<RichDetailsParams>,
+) -> Result<Json<zircon_core::api::RichModDetails>, ApiError> {
+    let origin = params
+        .origin
+        .as_deref()
+        .unwrap_or("modrinth")
+        .trim()
+        .to_ascii_lowercase();
+    let project_id = params
+        .project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiError::BadRequest("projectId is required".to_string()))?;
+
+    let cache_key = format!(
+        "{origin}:{project_id}:{}:{}",
+        params.mc_version.as_deref().unwrap_or(""),
+        params.loader.as_deref().unwrap_or("")
+    );
+    let cache = RICH_MOD_CACHE.get_or_init(dashmap::DashMap::new);
+    if let Some(hit) = cache.get(&cache_key) {
+        return Ok(Json(hit.clone()));
+    }
+
+    let mods = resolve_mods(&state, &headers);
+    let details = if origin == "curseforge" {
+        let mod_id: i64 = project_id
+            .parse()
+            .map_err(|_| ApiError::BadRequest("CurseForge projectId must be numeric".to_string()))?;
+        let cf = zircon_core::api::curseforge::CurseForgeApiClient::new(
+            state.curseforge_api_key.clone(),
+        );
+        zircon_core::api::fetch_curseforge_rich_details(&cf, mod_id)
+            .await
+            .map_err(|e| ApiError::BadGateway(e.to_string()))?
+    } else {
+        zircon_core::api::fetch_modrinth_rich_details(
+            mods.modrinth(),
+            project_id,
+            params.mc_version.as_deref(),
+            params.loader.as_deref(),
+        )
+        .await
+        .map_err(|e| ApiError::BadGateway(e.to_string()))?
+    };
+
+    if cache.len() >= 512 {
+        cache.clear();
+    }
+    cache.insert(cache_key, details.clone());
+    Ok(Json(details))
+}
+
 /// Query params for the CurseForge file picker.
 #[derive(Debug, Default, Deserialize)]
 pub struct CurseForgeParams {

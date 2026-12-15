@@ -1090,3 +1090,68 @@ pub async fn list_loader_types(state: State<'_, LauncherState>) -> Result<Vec<St
     Ok(loaders)
 }
 
+static LAUNCHER_RICH_MOD_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, zircon_core::api::RichModDetails>>,
+> = std::sync::OnceLock::new();
+
+/// Lazy-loads rich mod metadata (gallery screenshots, markdown/HTML body, dependencies)
+/// with an in-memory cache so re-expanding a mod card is instantaneous.
+#[tauri::command]
+pub async fn get_mod_rich_details(
+    state: State<'_, LauncherState>,
+    origin: Option<String>,
+    project_id: String,
+    mc_version: Option<String>,
+    loader: Option<String>,
+) -> Result<zircon_core::api::RichModDetails, String> {
+    let origin_norm = origin
+        .as_deref()
+        .unwrap_or("modrinth")
+        .trim()
+        .to_ascii_lowercase();
+    let pid = project_id.trim();
+    if pid.is_empty() {
+        return Err("project_id is required".to_string());
+    }
+
+    let cache_key = format!(
+        "{origin_norm}:{pid}:{}:{}",
+        mc_version.as_deref().unwrap_or(""),
+        loader.as_deref().unwrap_or("")
+    );
+    let cache = LAUNCHER_RICH_MOD_CACHE.get_or_init(|| {
+        std::sync::Mutex::new(std::collections::HashMap::new())
+    });
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(&cache_key) {
+            return Ok(hit.clone());
+        }
+    }
+
+    let details = if origin_norm == "curseforge" {
+        let mod_id: i64 = pid
+            .parse()
+            .map_err(|_| "CurseForge project_id must be numeric".to_string())?;
+        zircon_core::api::fetch_curseforge_rich_details(&state.curse_forge, mod_id)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        zircon_core::api::fetch_modrinth_rich_details(
+            &state.modrinth,
+            pid,
+            mc_version.as_deref(),
+            loader.as_deref(),
+        )
+        .await
+        .map_err(|e| e.to_string())?
+    };
+
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 512 {
+            guard.clear();
+        }
+        guard.insert(cache_key, details.clone());
+    }
+    Ok(details)
+}
+

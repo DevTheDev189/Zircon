@@ -15,6 +15,7 @@ pub mod sync;
 pub mod modpack;
 pub mod system;
 pub mod keybinds;
+pub mod ai;
 
 pub use state::*;
 pub use auth::*;
@@ -29,6 +30,7 @@ pub use sync::*;
 pub use modpack::*;
 pub use system::*;
 pub use keybinds::*;
+pub use ai::*;
 
 #[cfg(test)]
 mod tests;

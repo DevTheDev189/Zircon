@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--color-bg);
+  }
+  body {
+    background-color: var(--color-bg);
+    color: #c9d1d9;
+    font-family: var(--font-family-base, "Segoe UI", system-ui, -apple-system, sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--color-border-rgb) / 0.45);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-accent-glow);
+  }
+}
+
+/* Server Console Log Color Tokens */
+.log-error { color: #f87171; }
+.log-warn { color: #fbbf24; }
+.log-info { color: #cbd5e1; }
+.log-cmd { color: var(--color-accent-bright, #5adfd5); }
+.log-chat { color: #6ee7b7; }
+
+/* Pure-transform view stage transitions */
+.z-view-stage {
+  position: relative;
+}
+.z-view-stage.is-leaving {
+  pointer-events: none;
+}
+.z-view-stage.is-entering-from .z-piece-top,
+.z-view-stage.is-entering-from .z-piece-left,
+.z-view-stage.is-entering-from .z-piece-right,
+.z-view-stage.is-entering-from .z-piece-bottom {
+  transition: none !important;
+  transform: translate3d(24px, 0, 0);
+}
+.z-view-stage.is-entering .z-piece-top,
+.z-view-stage.is-entering .z-piece-left,
+.z-view-stage.is-entering .z-piece-right,
+.z-view-stage.is-entering .z-piece-bottom {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translate3d(0, 0, 0);
+}

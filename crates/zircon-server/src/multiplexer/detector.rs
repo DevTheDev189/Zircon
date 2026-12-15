@@ -30,6 +30,8 @@ const HTTP_PREFIXES: [&[u8]; 7] = [
 #[derive(Debug, Clone, PartialEq)]
 pub struct Handshake {
     pub hostname: String,
+    /// Optional path slug extracted from `\0ZIRCON:<slug>` suffix in `server_address`.
+    pub zircon_slug: Option<String>,
     pub protocol_version: i32,
     /// Next protocol state: 1 = status ping, 2 = login.
     pub next_state: i32,
@@ -118,14 +120,19 @@ pub fn parse_handshake(buf: &[u8]) -> ParseResult<Handshake> {
     if buf.len() < offset + addr_len as usize {
         return ParseResult::Incomplete;
     }
-    // Strip optional Forge/BungeeCord null-delimited suffixes (e.g. "\0FML2\0")
-    // before trimming so hostname lookups match configured instance names.
-    let hostname = String::from_utf8_lossy(&buf[offset..offset + addr_len as usize])
-        .split('\0')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_lowercase();
+    // Parse null-delimited server_address segments (e.g. "mc.example.com\0ZIRCON:survival\0FML2\0")
+    let raw_addr = String::from_utf8_lossy(&buf[offset..offset + addr_len as usize]);
+    let mut parts = raw_addr.split('\0');
+    let hostname = parts.next().unwrap_or("").trim().to_lowercase();
+    let mut zircon_slug = None;
+    for seg in parts {
+        if let Some(rest) = seg.strip_prefix("ZIRCON:").or_else(|| seg.strip_prefix("zircon:")) {
+            let s = rest.trim().to_ascii_lowercase();
+            if !s.is_empty() {
+                zircon_slug = Some(s);
+            }
+        }
+    }
     offset += addr_len as usize;
 
     // u16 port
@@ -152,9 +159,91 @@ pub fn parse_handshake(buf: &[u8]) -> ParseResult<Handshake> {
     }
     ParseResult::Matched(Handshake {
         hostname,
+        zircon_slug,
         protocol_version,
         next_state,
     })
+}
+
+fn push_varint(out: &mut Vec<u8>, mut value: u32) {
+    loop {
+        let mut byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if value == 0 {
+            break;
+        }
+    }
+}
+
+/// Rewrites the `0x00` Handshake packet in `buf` to strip any `\0ZIRCON:<slug>`
+/// segment from `server_address` while preserving all other null-delimited segments
+/// (e.g. `\0FML2\0`) and any trailing packets (e.g. `LoginStart`).
+///
+/// Returns `None` if no `ZIRCON:<slug>` segment was present.
+pub fn strip_zircon_slug_from_handshake(buf: &[u8]) -> Option<Vec<u8>> {
+    let (length, len_bytes) = varint_at(buf, 0).ok()?;
+    if !(4..=1024).contains(&length) {
+        return None;
+    }
+    let frame_end = len_bytes + length as usize;
+    if buf.len() < frame_end {
+        return None;
+    }
+    let mut offset = len_bytes;
+    let (packet_id, b1) = varint_at_in(buf, offset, frame_end).ok()?;
+    if packet_id != 0 {
+        return None;
+    }
+    offset += b1;
+    let (_proto, b2) = varint_at_in(buf, offset, frame_end).ok()?;
+    offset += b2;
+    let addr_len_offset = offset;
+    let (addr_len, b3) = varint_at_in(buf, offset, frame_end).ok()?;
+    offset += b3;
+    let addr_end = offset + addr_len as usize;
+    if addr_end > frame_end {
+        return None;
+    }
+
+    let raw_addr = std::str::from_utf8(&buf[offset..addr_end]).ok()?;
+    let segments: Vec<&str> = raw_addr.split('\0').collect();
+    let has_zircon = segments.iter().skip(1).any(|s| {
+        s.strip_prefix("ZIRCON:")
+            .or_else(|| s.strip_prefix("zircon:"))
+            .is_some()
+    });
+    if !has_zircon {
+        return None;
+    }
+
+    let mut filtered: Vec<&str> = Vec::with_capacity(segments.len());
+    for (idx, seg) in segments.iter().enumerate() {
+        if idx > 0
+            && (seg.starts_with("ZIRCON:") || seg.starts_with("zircon:"))
+        {
+            continue;
+        }
+        filtered.push(seg);
+    }
+    let clean_addr = filtered.join("\0");
+    let clean_addr_bytes = clean_addr.as_bytes();
+
+    // Rebuild inner packet payload: [packet_id + proto][new addr_len][new addr][port + next_state]
+    let mut inner = Vec::with_capacity(frame_end);
+    inner.extend_from_slice(&buf[len_bytes..addr_len_offset]);
+    push_varint(&mut inner, clean_addr_bytes.len() as u32);
+    inner.extend_from_slice(clean_addr_bytes);
+    inner.extend_from_slice(&buf[addr_end..frame_end]);
+
+    let mut out = Vec::with_capacity(inner.len() + 5 + (buf.len() - frame_end));
+    push_varint(&mut out, inner.len() as u32);
+    out.extend_from_slice(&inner);
+    out.extend_from_slice(&buf[frame_end..]);
+    Some(out)
 }
 
 /// Parses the Login Start packet that follows a login-state handshake:

@@ -12,12 +12,12 @@
         <div class="flex items-center gap-4 mb-6">
           <div class="relative shrink-0">
             <div
-              class="w-14 h-14 rounded-2xl bg-well border border-accent/40 p-1 flex items-center justify-center shadow-[0_0_24px_var(--color-accent-glow)]"
+              class="w-14 h-14 rounded-xl bg-well/80 border border-accent/40 p-1.5 flex items-center justify-center shadow-[0_0_24px_var(--color-accent-glow)]"
             >
               <img
                 :src="avatarUrl || steveFallback"
                 alt="Player"
-                class="w-full h-full object-contain rounded-xl image-render-pixel"
+                class="w-full h-full object-contain rounded-none image-render-pixel"
               />
             </div>
             <!-- Online status pip -->

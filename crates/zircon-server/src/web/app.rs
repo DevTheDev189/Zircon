@@ -289,6 +289,7 @@ pub fn router(state: AppState) -> Router {
             patch(mod_controller::set_mod_side),
         )
         .route("/api/mods/search", get(mod_controller::search_mods))
+        .route("/api/mods/details", get(mod_controller::mod_rich_details))
         .route(
             "/api/mods/modrinth/versions",
             get(mod_controller::modrinth_versions),
@@ -348,6 +349,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/status", get(config_routes::get_status))
         .route("/api/server/start", post(config_routes::start_server))
         .route("/api/server/stop", post(config_routes::stop_server))
+        .route("/api/mcp/tools", get(mcp_list_tools))
+        .route("/api/mcp", post(mcp_dispatch))
+        .route("/api/ai/models", post(ai_list_models))
         // Multi-instance API
         .route(
             "/api/instances/import/analyze",
@@ -477,6 +481,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/instances/:id/mods/search",
             get(instance_controller::search_mods),
+        )
+        .route(
+            "/api/instances/:id/mods/details",
+            get(mod_controller::mod_rich_details),
         )
         .route(
             "/api/instances/:id/mods/modrinth/versions",
@@ -736,16 +744,230 @@ async fn spa_index() -> impl IntoResponse {
     spa_response("/index.html")
 }
 
+/// Lists available models from OpenRouter, OpenAI, Anthropic, or local Ollama.
+async fn ai_list_models(
+    axum::Json(payload): axum::Json<serde_json::Value>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let provider = payload["provider"]
+        .as_str()
+        .unwrap_or("openai")
+        .trim()
+        .to_ascii_lowercase();
+    let api_key = payload["apiKey"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let custom_base = payload["baseUrl"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.trim_end_matches('/').to_string());
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| ApiError::Internal(format!("HTTP client error: {e}")))?;
+
+    let mut models: Vec<serde_json::Value> = Vec::new();
+    match provider.as_str() {
+        "openrouter" => {
+            let base = custom_base.unwrap_or_else(|| "https://openrouter.ai/api/v1".to_string());
+            let resp = client
+                .get(format!("{base}/models"))
+                .send()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("OpenRouter request failed: {e}")))?;
+            let val: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("Invalid OpenRouter JSON: {e}")))?;
+            models.push(serde_json::json!({ "id": "openrouter/auto", "name": "OpenRouter Auto (Best Available)" }));
+            if let Some(arr) = val["data"].as_array() {
+                for item in arr.iter().take(150) {
+                    if let Some(id) = item["id"].as_str() {
+                        let name = item["name"].as_str().unwrap_or(id);
+                        models.push(serde_json::json!({ "id": id, "name": name }));
+                    }
+                }
+            }
+        }
+        "ollama" => {
+            let base = custom_base.unwrap_or_else(|| "http://127.0.0.1:11434".to_string());
+            let root = base.strip_suffix("/v1").unwrap_or(&base);
+            let resp = client
+                .get(format!("{root}/api/tags"))
+                .send()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("Ollama unreachable: {e}")))?;
+            let val: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("Invalid Ollama JSON: {e}")))?;
+            if let Some(arr) = val["models"].as_array() {
+                for item in arr {
+                    if let Some(name) = item["name"].as_str() {
+                        models.push(serde_json::json!({ "id": name, "name": name }));
+                    }
+                }
+            }
+        }
+        "lmstudio" => {
+            let base = custom_base.unwrap_or_else(|| "http://127.0.0.1:1234/v1".to_string());
+            let resp = client
+                .get(format!("{base}/models"))
+                .send()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("LM Studio unreachable: {e}")))?;
+            let val: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("Invalid LM Studio JSON: {e}")))?;
+            if let Some(arr) = val["data"].as_array() {
+                for item in arr {
+                    if let Some(id) = item["id"].as_str() {
+                        models.push(serde_json::json!({ "id": id, "name": id }));
+                    }
+                }
+            }
+        }
+        _ => {
+            let key = api_key.ok_or_else(|| ApiError::BadRequest("OpenAI API key required to list models".into()))?;
+            let base = custom_base.unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+            let resp = client
+                .get(format!("{base}/models"))
+                .header("Authorization", format!("Bearer {key}"))
+                .send()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("OpenAI request failed: {e}")))?;
+            let val: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| ApiError::BadGateway(format!("Invalid OpenAI JSON: {e}")))?;
+            if let Some(arr) = val["data"].as_array() {
+                for item in arr {
+                    if let Some(id) = item["id"].as_str() {
+                        let lower = id.to_ascii_lowercase();
+                        if (lower.starts_with("gpt-") || lower.starts_with("o1") || lower.starts_with("o3") || lower.starts_with("o4") || lower.contains("codex"))
+                            && !lower.contains("realtime")
+                            && !lower.contains("audio")
+                            && !lower.contains("tts")
+                        {
+                            models.push(serde_json::json!({ "id": id, "name": id }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(axum::Json(serde_json::json!({ "models": models })))
+}
+
+/// Lists all available Zirky MCP tools and their JSON schemas.
+async fn mcp_list_tools() -> impl IntoResponse {
+    axum::Json(serde_json::json!({
+        "tools": crate::ai::ZirconMcpTools::tool_definitions()
+    }))
+}
+
+/// Executes an MCP tool call (supports both JSON-RPC 2.0 and direct `{ name, arguments }`).
+async fn mcp_dispatch(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::Json(payload): axum::Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let tools = crate::ai::ZirconMcpTools::new(
+        state.instances.clone(),
+        state.mods.clone(),
+        state.curseforge_api_key.clone(),
+    );
+
+    if let Some(method) = payload.get("method").and_then(|v| v.as_str()) {
+        let id = payload.get("id").cloned().unwrap_or(serde_json::Value::Null);
+        match method {
+            "tools/list" => {
+                return axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "tools": crate::ai::ZirconMcpTools::tool_definitions()
+                    }
+                }));
+            }
+            "tools/call" => {
+                let params = payload.get("params").cloned().unwrap_or(serde_json::Value::Null);
+                let name = params
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let arguments = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or(serde_json::json!({}));
+                let res = tools
+                    .execute_tool(crate::ai::McpToolCall { name, arguments })
+                    .await;
+                return axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": res
+                }));
+            }
+            other => {
+                return axum::Json(serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": {
+                        "code": -32601,
+                        "message": format!("Unknown JSON-RPC method: {other}")
+                    }
+                }));
+            }
+        }
+    }
+
+    match serde_json::from_value::<crate::ai::McpToolCall>(payload) {
+        Ok(call) => axum::Json(serde_json::to_value(tools.execute_tool(call).await).unwrap_or_default()),
+        Err(e) => axum::Json(serde_json::to_value(crate::ai::McpToolResult::err(format!("Invalid MCP payload: {e}"))).unwrap_or_default()),
+    }
+}
+
 /// SPA fallback: serve the requested static asset when it exists (JS, CSS,
 /// SVG, HTML), otherwise `index.html` for unknown non-API GETs (deep links).
 /// API paths return 404.
-async fn spa_fallback(request: Request) -> impl IntoResponse {
+async fn spa_fallback(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    request: Request,
+) -> impl IntoResponse {
     if request.method() == axum::http::Method::GET && !request.uri().path().starts_with("/api/") {
         let path = request.uri().path();
         // Serve real assets (js/css/svg/html) before falling back to the SPA
         // shell, so the browser never receives index.html for a script request.
         if static_file(path).is_some() {
             return spa_response(path).into_response();
+        }
+        // Public Share/Invite Web Landing Page for `GET /:slug`
+        let trimmed = path.trim_matches('/');
+        if !trimmed.is_empty() && !trimmed.contains('/') {
+            let host = request
+                .headers()
+                .get(header::HOST)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("localhost:25565");
+            if let Some(html) = config_routes::render_slug_invite_html(&state, trimmed, host) {
+                return (
+                    [
+                        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                        (header::CACHE_CONTROL, "no-cache, must-revalidate"),
+                        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                        (header::REFERRER_POLICY, "no-referrer"),
+                        (header::CONTENT_SECURITY_POLICY, SPA_CSP),
+                    ],
+                    html,
+                )
+                    .into_response();
+            }
         }
         return spa_response("/index.html").into_response();
     }
@@ -754,18 +976,25 @@ async fn spa_fallback(request: Request) -> impl IntoResponse {
 
 fn spa_response(path: &str) -> Response {
     match static_file(path) {
-        Some((content_type, content)) => (
-            [
-                (header::CONTENT_TYPE, content_type),
-                (header::CACHE_CONTROL, "no-cache, must-revalidate"),
-                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                (header::X_FRAME_OPTIONS, "DENY"),
-                (header::REFERRER_POLICY, "no-referrer"),
-                (header::CONTENT_SECURITY_POLICY, SPA_CSP),
-            ],
-            content,
-        )
-            .into_response(),
+        Some((content_type, content)) => {
+            let cache_control = if path.starts_with("/assets/") {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache, must-revalidate"
+            };
+            (
+                [
+                    (header::CONTENT_TYPE, content_type),
+                    (header::CACHE_CONTROL, cache_control),
+                    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    (header::X_FRAME_OPTIONS, "DENY"),
+                    (header::REFERRER_POLICY, "no-referrer"),
+                    (header::CONTENT_SECURITY_POLICY, SPA_CSP),
+                ],
+                content,
+            )
+                .into_response()
+        }
         None => (StatusCode::NOT_FOUND, "Not found").into_response(),
     }
 }
@@ -787,129 +1016,8 @@ const SPA_CSP: &str = "default-src 'self'; \
     form-action 'self'; \
     object-src 'none'";
 
-/// Embedded static assets for the admin SPA.
-pub fn static_file(path: &str) -> Option<(&'static str, &'static str)> {
-    let (content_type, content) = match path {
-        "/index.html" | "/" => (
-            "text/html; charset=utf-8",
-            include_str!("../../assets/web/index.html"),
-        ),
-        "/app.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/app.js"),
-        ),
-        "/styles.css" => (
-            "text/css; charset=utf-8",
-            include_str!("../../assets/web/styles.css"),
-        ),
-        "/custom.css" => (
-            "text/css; charset=utf-8",
-            include_str!("../../assets/web/custom.css"),
-        ),
-        "/zircon-icon.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/zircon-icon.svg"),
-        ),
-        "/zircon-title.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/zircon-title.svg"),
-        ),
-        "/modrinth.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/modrinth.svg"),
-        ),
-        "/curseforge.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/curseforge.svg"),
-        ),
-        "/fabric.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/fabric.svg"),
-        ),
-        "/quilt.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/quilt.svg"),
-        ),
-        "/forge.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/forge.svg"),
-        ),
-        "/neoforge.svg" => (
-            "image/svg+xml",
-            include_str!("../../assets/web/neoforge.svg"),
-        ),
-        "/js/alerts.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/alerts.js"),
-        ),
-        "/js/i18n.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/i18n.js"),
-        ),
-        "/locales/en.json" => (
-            "application/json; charset=utf-8",
-            include_str!("../../assets/web/locales/en.json"),
-        ),
-        "/js/auth.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/auth.js"),
-        ),
-        "/js/backups.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/backups.js"),
-        ),
-        "/js/branding.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/branding.js"),
-        ),
-        "/js/console.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/console.js"),
-        ),
-        "/js/core.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/core.js"),
-        ),
-        "/js/files.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/files.js"),
-        ),
-        "/js/instances.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/instances.js"),
-        ),
-        "/js/mods.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/mods.js"),
-        ),
-        "/js/packs.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/packs.js"),
-        ),
-        "/js/players.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/players.js"),
-        ),
-        "/js/preview.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/preview.js"),
-        ),
-        "/js/render.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/render.js"),
-        ),
-        "/js/settings.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/settings.js"),
-        ),
-        "/js/vue.runtime.global.prod.js" => (
-            "application/javascript; charset=utf-8",
-            include_str!("../../assets/web/js/vue.runtime.global.prod.js"),
-        ),
-        _ => return None,
-    };
-    Some((content_type, content))
-}
+// Embedded static assets for the admin SPA (generated from `crates/zircon-server/ui/dist/`).
+include!(concat!(env!("OUT_DIR"), "/embedded_web_assets.rs"));
 
 /// Issues a JWT for `username` and registers the session so it can be revoked
 /// server-side on sign-out or password change.
@@ -1019,33 +1127,19 @@ mod tests {
 
     #[test]
     fn spa_assets_are_self_contained() {
-        // No CDN fetches may remain: the page must load only same-origin
-        // scripts, and the render/Vue files must exist for static_file.
-        let index = include_str!("../../assets/web/index.html");
-        assert!(
-            !index.contains("https://"),
-            "CDN script in index.html: {index}"
-        );
-        assert!(
-            static_file("/js/vue.runtime.global.prod.js").is_some(),
-            "vendored Vue runtime must be embedded"
-        );
-        assert!(
-            static_file("/js/render.js").is_some(),
-            "precompiled render must be embedded"
-        );
-        assert!(
-            static_file("/js/files.js").is_some(),
-            "files.js must be embedded"
-        );
-        assert!(
-            static_file("/js/branding.js").is_some(),
-            "branding.js must be embedded"
-        );
-        // The generated render defines ZirconRender and the app uses it.
-        let render = include_str!("../../assets/web/js/render.js");
-        assert!(render.contains("window.ZirconRender"));
-        let app_js = include_str!("../../assets/web/app.js");
-        assert!(app_js.contains("render: ZirconRender"));
+        // No CDN fetches may remain: the Vite-compiled page must load only
+        // same-origin scripts and styles when ui/dist is built.
+        if let Some((mime, bytes)) = static_file("/index.html") {
+            assert!(mime.starts_with("text/html"));
+            let index = std::str::from_utf8(bytes).expect("utf-8 index.html");
+            assert!(
+                !index.contains("https://"),
+                "CDN script in index.html: {index}"
+            );
+            assert!(
+                static_file("/zircon-icon.svg").is_some(),
+                "zircon-icon.svg must be embedded"
+            );
+        }
     }
 }

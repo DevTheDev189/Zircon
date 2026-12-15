@@ -45,6 +45,67 @@
       <div class="absolute inset-0 bg-radial-vignette pointer-events-none z-[1]"></div>
     </div>
 
+    <!-- MODE 2B: DEXPAD FLUID WAVES (LAYERED SVG RIBBONS) -->
+    <div
+      v-else-if="motionPreset === 'waves'"
+      class="absolute inset-0 z-0 overflow-hidden"
+    >
+      <div class="z-wave-orb z-wave-orb-a"></div>
+      <div class="z-wave-orb z-wave-orb-b"></div>
+      <svg class="z-wave-svg z-wave-top" viewBox="0 0 2880 500" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="zlWaveTop" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="rgba(var(--color-accent-comma, 71, 210, 201), 0.36)" />
+            <stop offset="50%" stop-color="rgba(var(--accent-skew-1-rgb, 56, 189, 248), 0.24)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.16)" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#zlWaveTop)"
+          d="M0,0 L2880,0 L2880,180 C2400,280 2160,100 1920,200 C1680,300 1440,120 1200,220 C960,320 720,110 480,210 C240,310 120,130 0,230 Z"
+        />
+      </svg>
+      <svg class="z-wave-svg z-wave-mid" viewBox="0 0 2880 500" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="zlWaveMid" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.24)" />
+            <stop offset="50%" stop-color="rgba(var(--color-accent-comma, 71, 210, 201), 0.30)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-1-rgb, 56, 189, 248), 0.18)" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#zlWaveMid)"
+          d="M0,160 C360,300 720,90 1080,220 C1440,350 1800,110 2160,250 C2520,380 2700,160 2880,260 L2880,500 L0,500 Z"
+        />
+      </svg>
+      <svg class="z-wave-svg z-wave-bottom" viewBox="0 0 2880 440" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="zlWaveBottom" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="rgba(var(--color-accent-comma, 71, 210, 201), 0.38)" />
+            <stop offset="55%" stop-color="rgba(var(--accent-skew-1-rgb, 56, 189, 248), 0.24)" />
+            <stop offset="100%" stop-color="rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.14)" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#zlWaveBottom)"
+          d="M0,210 C320,330 640,130 960,250 C1280,370 1600,150 1920,280 C2240,400 2560,160 2880,270 L2880,440 L0,440 Z"
+        />
+      </svg>
+      <div class="absolute inset-0 bg-radial-vignette pointer-events-none z-[1]"></div>
+    </div>
+
+    <!-- MODE 2C: DEXPAD FLOATING GEOMETRIC SHAPES -->
+    <div
+      v-else-if="motionPreset === 'shapes'"
+      class="absolute inset-0 z-0 overflow-hidden"
+    >
+      <div class="z-wave-orb z-wave-orb-a"></div>
+      <div class="z-float-shape z-shape-diamond"></div>
+      <div class="z-float-shape z-shape-ring"></div>
+      <div class="z-float-shape z-shape-capsule"></div>
+      <div class="absolute inset-0 bg-radial-vignette pointer-events-none z-[1]"></div>
+    </div>
+
     <!-- MODE 3: STATIC MINIMAL (NO MOTION / ECO) -->
     <div
       v-else-if="motionPreset === 'static-minimal'"
@@ -56,11 +117,11 @@
       v-else
       class="absolute inset-0 z-0 overflow-hidden"
     >
-      <!-- Top Primary Beam -->
+      <!-- Center & Viewport Orbs so frosted glass cards have real luminosity behind them -->
+      <div class="z-wave-orb z-wave-orb-a"></div>
+      <div class="z-wave-orb z-wave-orb-b"></div>
       <div class="z-ambient-glow-top"></div>
-      <!-- Top-Left Corner Aura -->
       <div class="z-ambient-glow-corner"></div>
-      <!-- Bottom-Right Floating Accent Orb -->
       <div class="z-ambient-glow-satellite"></div>
     </div>
   </div>
@@ -285,7 +346,7 @@ onUnmounted(() => {
 }
 
 .bg-radial-vignette {
-  background: radial-gradient(circle at 50% 40%, transparent 25%, rgba(var(--color-bg-rgb), 0.94) 85%);
+  background: radial-gradient(circle at 50% 45%, transparent 30%, rgb(var(--color-bg-rgb) / 0.55) 100%);
 }
 
 /* Satellite Ambient Glow Orb */
@@ -322,5 +383,104 @@ onUnmounted(() => {
 /* Pause animations when window is unfocused or game is running */
 .reduce-motion * {
   animation-play-state: paused !important;
+}
+
+/* DexPad Fluid SVG Waves & Floating Shapes */
+@keyframes z-wave-slide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.z-wave-svg {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.z-wave-top {
+  top: -1rem;
+  height: 360px;
+  animation: z-wave-slide 24s linear infinite;
+}
+
+.z-wave-mid {
+  top: 22%;
+  height: 380px;
+  animation: z-wave-slide 34s linear infinite reverse;
+}
+
+.z-wave-bottom {
+  bottom: -1rem;
+  height: 340px;
+  animation: z-wave-slide 28s linear infinite;
+}
+
+.z-wave-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  pointer-events: none;
+}
+
+.z-wave-orb-a {
+  width: 34rem;
+  height: 34rem;
+  top: 8%;
+  left: 16%;
+  background: var(--color-accent);
+  opacity: 0.24;
+  animation: zircon-ambient-satellite 16s ease-in-out infinite alternate;
+}
+
+.z-wave-orb-b {
+  width: 38rem;
+  height: 38rem;
+  bottom: 4%;
+  right: 12%;
+  background: var(--accent-skew-1, var(--color-accent-bright));
+  opacity: 0.22;
+  animation: zircon-ambient-satellite 20s ease-in-out infinite alternate-reverse;
+}
+
+.z-float-shape {
+  position: absolute;
+  border: 1px solid rgba(var(--color-accent-comma, 71, 210, 201), 0.25);
+  background: linear-gradient(135deg, rgba(var(--color-accent-comma, 71, 210, 201), 0.13), transparent);
+  pointer-events: none;
+}
+
+.z-shape-diamond {
+  width: 240px;
+  height: 240px;
+  top: 12%;
+  right: 12%;
+  border-radius: 28px;
+  transform: rotate(35deg);
+  animation: zircon-ambient-satellite 16s ease-in-out infinite alternate;
+}
+
+.z-shape-ring {
+  width: 320px;
+  height: 320px;
+  bottom: 8%;
+  left: 10%;
+  border-radius: 9999px;
+  animation: zircon-ambient-satellite 20s ease-in-out infinite alternate-reverse;
+}
+
+.z-shape-capsule {
+  width: 260px;
+  height: 105px;
+  top: 48%;
+  left: 42%;
+  border-radius: 9999px;
+  transform: rotate(-18deg);
+  animation: zircon-ambient-satellite 18s ease-in-out infinite alternate;
 }
 </style>

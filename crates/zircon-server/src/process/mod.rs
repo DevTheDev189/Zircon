@@ -7,6 +7,7 @@ pub mod manager;
 pub mod native_driver;
 pub mod player_tracker;
 pub mod tps_tracker;
+pub mod watchdog;
 
 pub use docker_driver::DockerDriver;
 pub use driver::{ProcessDriver, ProcessLaunchOptions, ProcessLimits};

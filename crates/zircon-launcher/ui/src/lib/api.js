@@ -410,6 +410,8 @@ export const api = {
   // Unified Mod & Pack Discovery (Modrinth & CurseForge)
   searchMods: (instanceId, query, origin = 'modrinth', projectType = 'mod', allVersions = false, loaderFilter = null) =>
     invoke('search_mods', { instanceId, query, origin, projectType, allVersions, loaderFilter }),
+  getModRichDetails: (origin, projectId, mcVersion = null, loader = null) =>
+    invoke('get_mod_rich_details', { origin, projectId, mcVersion, loader }),
   searchModrinthMods: (query, mcVersion, loader) =>
     invoke('search_mods', { instanceId: '', query, origin: 'modrinth', projectType: 'mod', allVersions: true }),
   searchModrinth: (instanceId, query, projectType = 'mod', allVersions = false) =>
@@ -855,6 +857,109 @@ export async function renderSkinIsometric3D(skinDataUrl, variant = 'classic') {
         resolve(renderedUri);
       } catch (err) {
         console.error('Failed to render 3D isometric skin:', err);
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = skinDataUrl;
+  });
+}
+
+let offscreenHeadCtx = null;
+
+export async function renderHeadIsometric3D(skinDataUrl) {
+  return new Promise((resolve) => {
+    if (!skinDataUrl) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        if (!offscreenHeadCtx) {
+          const canvas = document.createElement('canvas');
+          canvas.width = 128;
+          canvas.height = 128;
+          const renderer = new THREE.WebGLRenderer({
+            canvas,
+            alpha: true,
+            antialias: true,
+            preserveDrawingBuffer: true,
+          });
+          renderer.setSize(128, 128, false);
+          renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+          camera.position.set(0, 0, 24);
+          camera.lookAt(0, 0, 0);
+
+          const key = new THREE.DirectionalLight(0xffffff, 1.75);
+          key.position.set(12, 22, 18);
+          scene.add(key);
+
+          const fill = new THREE.DirectionalLight(0xa5f3fc, 0.45);
+          fill.position.set(-14, -4, 8);
+          scene.add(fill);
+
+          scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+          const material = new THREE.MeshLambertMaterial({
+            color: 0xffffff,
+            transparent: true,
+            alphaTest: 0.5,
+            side: THREE.FrontSide,
+          });
+
+          offscreenHeadCtx = { canvas, renderer, scene, camera, material };
+        }
+
+        const { canvas, renderer, scene, camera, material } = offscreenHeadCtx;
+        const cvs = processSkinCanvas(img);
+        if (!cvs) return resolve(null);
+
+        const tex = new THREE.CanvasTexture(cvs);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+
+        material.map = tex;
+        material.needsUpdate = true;
+
+        const toRemove = scene.children.filter((c) => c.isGroup);
+        toRemove.forEach((c) => scene.remove(c));
+
+        const centeredHead = { ...HEAD, center: [0, 0, 0] };
+        const centeredHat = { ...HAT, center: [0, 0, 0] };
+        const baseBuilder = { positions: [], normals: [], uvs: [], indices: [] };
+        const overlayBuilder = { positions: [], normals: [], uvs: [], indices: [] };
+        buildBoxesIntoGeo(baseBuilder, [centeredHead]);
+        buildBoxesIntoGeo(overlayBuilder, [centeredHat]);
+
+        const toGeo = (b) => {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3));
+          geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
+          geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
+          geo.setIndex(b.indices);
+          return geo;
+        };
+
+        const base = new THREE.Mesh(toGeo(baseBuilder), material);
+        const overlay = new THREE.Mesh(toGeo(overlayBuilder), material);
+        overlay.renderOrder = 1;
+        base.renderOrder = 0;
+
+        const group = new THREE.Group();
+        group.add(base, overlay);
+        group.rotation.set(0.34, -0.58, 0);
+        scene.add(group);
+
+        renderer.render(scene, camera);
+        const renderedUri = canvas.toDataURL('image/png');
+        tex.dispose();
+        resolve(renderedUri);
+      } catch (err) {
+        console.error('Failed to render 3D isometric head:', err);
         resolve(null);
       }
     };

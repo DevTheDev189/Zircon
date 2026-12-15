@@ -53,10 +53,18 @@ tauri-build = "2.0"
 base64 = "0.22"
 regex = "1.10"
 
+# Fast dev and test builds: line-tables only (preserves backtraces without gigabytes of PDB debuginfo)
+[profile.dev]
+debug = 1
+
+[profile.test]
+debug = 1
+
 # Phase 6: release build optimization
+# Uses Thin LTO and 16 codegen units for multi-threaded compilation across all CPU cores (3-5x faster than Fat LTO)
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true

@@ -269,7 +269,8 @@ impl TcpMultiplexer {
                                 }
                             }
                         }
-                        return Ok(DetectionOutcome::Proxy { buf, port: target_port });
+                        let clean_buf = detector::strip_zircon_slug_from_handshake(&buf).unwrap_or(buf);
+                        return Ok(DetectionOutcome::Proxy { buf: clean_buf, port: target_port });
                     }
                 }
             }
@@ -399,7 +400,8 @@ impl TcpMultiplexer {
 
         instances.mark_boot_complete(&cfg.id);
         instances.clear_pending_join_intent(&cfg.id);
-        self.proxy(client, buf, cfg.internal_mc_port as u16).await
+        let clean_buf = detector::strip_zircon_slug_from_handshake(&buf).unwrap_or(buf);
+        self.proxy(client, clean_buf, cfg.internal_mc_port as u16).await
     }
 
     /// Whether the multiplexer proxies HTTP traffic to the web server. Disabled
@@ -428,6 +430,11 @@ impl TcpMultiplexer {
         }
         let public_port = self.config.get_config().public_port;
         if let Some(handshake) = handshake {
+            if let Some(slug) = handshake.zircon_slug.as_deref() {
+                if let Some(cfg) = instances.find_by_slug(slug) {
+                    return Some(cfg);
+                }
+            }
             if !handshake.hostname.is_empty() {
                 if let Some(cfg) = instances.find_by_hostname(&handshake.hostname) {
                     return Some(cfg);

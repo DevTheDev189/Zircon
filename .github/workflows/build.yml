@@ -20,6 +20,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
   # CurseForge Building Key for server modpack downloads & catalog resolution
   CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
 
@@ -33,6 +34,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure Windows Defender Exclusions
+        shell: pwsh
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE" -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath "$env:USERPROFILE\.cargo" -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath "$env:USERPROFILE\.rustup" -ErrorAction SilentlyContinue
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -51,8 +60,20 @@ jobs:
         with:
           prefix-key: "v1-rust-windows"
 
-      - name: Build Vue UI frontend
+      - name: Build Shared UI (@zircon/ui)
+        working-directory: shared/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Launcher)
         working-directory: crates/zircon-launcher/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Server)
+        working-directory: crates/zircon-server/ui
         run: |
           npm ci
           npm run build
@@ -160,6 +181,8 @@ jobs:
   build-linux:
     name: Linux (Server & Launcher)
     runs-on: ubuntu-24.04
+    env:
+      RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -181,17 +204,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
             libxdo-dev \
-            libssl-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
             libdbus-1-dev \
             rpm \
-            zip
+            mold \
+            clang
           sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64 || true
 
       - name: Cache Rust dependencies
@@ -199,8 +218,20 @@ jobs:
         with:
           prefix-key: "v1-rust-linux"
 
-      - name: Build Vue UI frontend
+      - name: Build Shared UI (@zircon/ui)
+        working-directory: shared/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Launcher)
         working-directory: crates/zircon-launcher/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Server)
+        working-directory: crates/zircon-server/ui
         run: |
           npm ci
           npm run build
@@ -280,8 +311,20 @@ jobs:
         with:
           prefix-key: "v1-rust-macos"
 
-      - name: Build Vue UI frontend
+      - name: Build Shared UI (@zircon/ui)
+        working-directory: shared/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Launcher)
         working-directory: crates/zircon-launcher/ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Vue UI frontend (Server)
+        working-directory: crates/zircon-server/ui
         run: |
           npm ci
           npm run build

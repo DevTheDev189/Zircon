@@ -7,6 +7,7 @@
 //! shell (`commands.rs`) and the Vue 3 frontend under `ui/` on top of this
 //! library.
 
+pub mod ai;
 pub mod auth;
 pub mod commands;
 pub mod discord_rpc;
@@ -289,6 +290,7 @@ pub fn run() {
             commands::delete_server_mod,
             commands::install_server_modrinth_mod,
             commands::search_mods,
+            commands::get_mod_rich_details,
             commands::list_mod_versions,
             commands::install_modrinth_pack,
             commands::search_modrinth,
@@ -327,6 +329,15 @@ pub fn run() {
             commands::get_gamepad_telemetry,
             commands::get_discovered_lan_servers,
             commands::broadcast_lan_beacon,
+            commands::zirky_get_config,
+            commands::zirky_save_config,
+            commands::zirky_list_models,
+            commands::zirky_connect_openrouter,
+            commands::zirky_connect_openai_sso,
+            commands::zirky_disconnect_openai_sso,
+            commands::zirky_diagnose_crash,
+            commands::zirky_architect_modpack,
+            commands::zirky_chat,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Zircon launcher");

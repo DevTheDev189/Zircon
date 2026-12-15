@@ -239,6 +239,66 @@ pub(crate) fn resolve_instance_for_host_from_managers(
 }
 
 /// Resolves an instance for a path-based `:port`/instance-id reference.
+pub(crate) fn render_slug_invite_html(
+    state: &AppState,
+    slug: &str,
+    host: &str,
+) -> Option<String> {
+    let cfg = state.instances.find_by_slug(slug)?;
+    let eff_slug = cfg.effective_slug();
+    let name = html_escape(&cfg.name);
+    let mc_ver = html_escape(&cfg.minecraft_version);
+    let loader = html_escape(cfg.loader_type());
+    let running = state.instances.is_running(&cfg.id);
+    let status_label = if running {
+        "Online"
+    } else if cfg.wakeable() {
+        "Sleeping (Wakes on Join)"
+    } else {
+        "Offline"
+    };
+    let clean_host = host.trim();
+    let deep_link = format!("zircon://join/{clean_host}/{eff_slug}");
+    let web_link = format!("{clean_host}/{eff_slug}");
+
+    Some(format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Join {name} — Zircon</title>
+  <style>
+    body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1.25rem; background:#070b0f; color:#f8fafc; font-family:system-ui,-apple-system,sans-serif; }}
+    .card {{ width:100%; max-width:440px; padding:2rem; border-radius:1.25rem; background:rgba(14,22,34,0.82); border:1px solid rgba(255,255,255,0.14); box-shadow:0 24px 64px rgba(0,0,0,0.75); }}
+    .badge {{ display:inline-block; padding:0.25rem 0.65rem; border-radius:9999px; font-size:0.75rem; font-weight:700; background:rgba(71,210,201,0.16); color:#5adfd5; border:1px solid rgba(71,210,201,0.4); }}
+    h1 {{ margin:0.75rem 0 0.25rem; font-size:1.5rem; font-weight:800; }}
+    .meta {{ color:#94a3b8; font-size:0.875rem; margin-bottom:1.25rem; }}
+    .addr {{ padding:0.65rem 0.85rem; border-radius:0.75rem; background:rgba(7,11,16,0.7); border:1px solid rgba(255,255,255,0.1); font-family:monospace; font-size:0.85rem; color:#5adfd5; margin-bottom:1.25rem; word-break:break-all; }}
+    .btn {{ display:block; text-align:center; padding:0.8rem 1.25rem; border-radius:0.85rem; font-weight:800; text-decoration:none; background:#47d2c9; color:#022623; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">{status_label}</span>
+    <h1>{name}</h1>
+    <div class="meta">{loader} {mc_ver}</div>
+    <div class="addr">{web_link}</div>
+    <a class="btn" href="{deep_link}">Join in Zircon Launcher</a>
+  </div>
+</body>
+</html>"#
+    ))
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 pub(crate) fn resolve_instance_for_ref(
     state: &AppState,
     port_or_id: &str,
@@ -292,6 +352,9 @@ pub(crate) fn resolve_instance_for_ref_from_managers(
         }
     }
 
+    if let Some(cfg) = instances.find_by_slug(clean) {
+        return Some(cfg);
+    }
     if let Ok(port) = clean.parse::<i32>() {
         if let Some(cfg) = instances.find_by_external_port(port) {
             return Some(cfg);

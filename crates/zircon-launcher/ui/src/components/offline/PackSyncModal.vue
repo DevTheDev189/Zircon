@@ -42,8 +42,8 @@
 
       <!-- Drop zone inside modal -->
       <div
-        class="zircon-drop-zone p-6 text-center text-xs text-slate-400 cursor-pointer rounded-xl border border-dashed transition mb-4"
-        :class="modal.success ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-slate-700 hover:border-cyan-500/60 bg-slate-950/40'"
+        class="zircon-drop-zone p-6 text-center text-xs text-slate-400 cursor-pointer rounded-xl border transition mb-4"
+        :class="modal.success ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-white/15 hover:border-cyan-500/60 bg-slate-950/40'"
         @dragover.prevent
         @drop.prevent="$emit('drop', $event)"
       >

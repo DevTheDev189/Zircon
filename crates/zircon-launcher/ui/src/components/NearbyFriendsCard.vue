@@ -42,7 +42,7 @@
     <!-- Empty state when manually shown or searching -->
     <div
       v-if="servers.length === 0"
-      class="flex items-center gap-3 py-3 px-3.5 bg-slate-950/40 border border-dashed border-slate-800 rounded-xl"
+      class="flex items-center gap-3 py-3 px-3.5 bg-slate-950/40 border border-white/10 rounded-xl"
     >
       <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
         <svg class="w-4 h-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

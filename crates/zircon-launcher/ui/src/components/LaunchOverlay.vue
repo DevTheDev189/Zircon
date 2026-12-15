@@ -1,8 +1,8 @@
 <template>
-  <Transition name="overlay-fade">
+  <Transition name="z-stage-overlay">
     <div
       v-if="visible"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-[#03070d]/85 backdrop-blur-2xl px-4 py-6 overflow-y-auto select-none"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-bg/45 backdrop-blur-md px-4 py-6 overflow-y-auto select-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="launch-dialog-title"
@@ -15,46 +15,51 @@
         <img
           :src="bannerSource"
           alt=""
-          class="w-full h-full object-cover scale-110 blur-3xl saturate-[1.65] brightness-[0.3] transition-all duration-700 ease-out"
+          class="w-full h-full object-cover scale-110 blur-3xl saturate-[1.45] brightness-[0.36] transition-all duration-700 ease-out"
           @error="onBannerLoadError"
         />
-        <!-- Vignette & Deep Obsidian Gradient Overlays -->
-        <div class="absolute inset-0 bg-gradient-to-t from-[#03070d] via-[#03070d]/70 to-[#03070d]/80" />
-        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_10%,rgba(3,7,13,0.85)_80%)]" />
+        <!-- Soft Theme Vignette so animated background or artwork bleeds cleanly -->
+        <div
+          class="absolute inset-0"
+          style="background: radial-gradient(circle at 50% 45%, rgb(var(--color-bg-rgb) / 0.25) 0%, rgb(var(--color-bg-rgb) / 0.78) 85%);"
+        />
       </div>
 
-      <!-- Ambient Background Glow Orbs -->
+      <!-- Ambient Theme-Harmonic Glow Orbs -->
       <div
-        class="absolute -top-32 -left-32 w-96 h-96 rounded-full blur-3xl pointer-events-none animate-pulse z-0"
-        :class="bannerSource ? 'bg-teal-500/10' : 'bg-teal-500/20'"
+        class="absolute -top-28 -left-28 w-96 h-96 rounded-full blur-3xl pointer-events-none z-0 opacity-25"
+        style="background: rgb(var(--color-accent-comma));"
       />
       <div
-        class="absolute -bottom-32 -right-32 w-96 h-96 rounded-full blur-3xl pointer-events-none animate-pulse z-0"
-        :class="bannerSource ? 'bg-emerald-500/10' : 'bg-emerald-500/15'"
+        class="absolute -bottom-28 -right-28 w-96 h-96 rounded-full blur-3xl pointer-events-none z-0 opacity-20"
+        style="background: rgb(var(--accent-skew-2-rgb, var(--color-accent-comma)));"
       />
 
-      <!-- Main Launch Card with Dynamic Dual-Pane Width -->
+      <!-- Main Launch Card with Dynamic Dual-Pane Width & Spatial Stage Drop -->
       <div
-        class="relative z-10 w-full overflow-hidden rounded-3xl border border-teal-500/30 bg-[#09111c]/95 p-6 sm:p-7 shadow-[0_25px_80px_rgba(0,0,0,0.85),0_0_50px_rgba(71,210,201,0.12)] backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+        class="z-stage-card z-card relative z-10 w-full overflow-hidden rounded-3xl p-6 sm:p-7 transition-[max-width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
         :class="show2048 ? 'max-w-[940px]' : 'max-w-[620px]'"
       >
-        <!-- Top Animated Holographic Accent Line -->
-        <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-500 via-cyan-300 to-emerald-400 animate-shimmer" />
+        <!-- Top Animated Holographic Accent Line (Theme-Unified) -->
+        <div
+          class="absolute inset-x-0 top-0 h-[3px] animate-shimmer"
+          style="background: linear-gradient(90deg, var(--color-accent) 0%, rgb(var(--accent-skew-1-rgb, 45 212 191)) 50%, rgb(var(--accent-skew-2-rgb, 99 102 241)) 100%);"
+        />
 
-        <!-- PRE-LAUNCH PROMPTS FULL-CARD OVERLAY (covers entire card & 2048 with backdrop-blur-xl bg-black/85) -->
-        <Transition name="overlay-fade">
+        <!-- PRE-LAUNCH PROMPTS FULL-CARD OVERLAY -->
+        <Transition name="z-stage-overlay">
           <div
             v-if="promptStep"
-            class="absolute inset-0 z-30 flex items-center justify-center p-6 bg-black/85 backdrop-blur-xl rounded-3xl animate-fade-in"
+            class="absolute inset-0 z-30 flex items-center justify-center p-6 bg-bg/75 backdrop-blur-xl rounded-3xl"
           >
             <!-- Step 1: Server Resource Packs Prompt -->
             <div
               v-if="promptStep === 'packs'"
-              class="w-full max-w-lg bg-[#0b0f19]/95 border border-cyan-500/35 rounded-2xl p-6 shadow-2xl flex flex-col gap-4 ring-1 ring-cyan-500/20"
+              class="z-stage-card z-modal-dialog w-full max-w-lg rounded-2xl p-6 flex flex-col gap-4"
             >
-              <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div class="flex items-center justify-between border-b border-white/10 pb-3">
                 <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+                  <div class="w-9 h-9 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                     </svg>
@@ -62,7 +67,7 @@
                   <div>
                     <div class="flex items-center gap-2">
                       <h3 class="text-sm font-bold text-white">{{ $t('server_packs_modal.title') }}</h3>
-                      <span v-if="hasShaderPrompt" class="text-[9px] uppercase font-black px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Step 1 of 2</span>
+                      <span v-if="hasShaderPrompt" class="text-[9px] uppercase font-black px-2 py-0.5 rounded-full bg-accent/15 text-accent-bright border border-accent/35">Step 1 of 2</span>
                     </div>
                     <p class="text-[11px] text-slate-400">{{ $t('server_packs_modal.subtitle') }}</p>
                   </div>
@@ -74,20 +79,20 @@
                 <div
                   v-for="pack in (serverPacksPrompt?.packs || [])"
                   :key="pack.filename"
-                  class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-3"
+                  class="p-3 rounded-xl bg-well/55 border border-white/10 flex items-center justify-between gap-3"
                 >
                   <div class="min-w-0">
                     <div class="text-xs font-bold text-slate-100 truncate">{{ pack.title || pack.filename }}</div>
                     <div class="text-[10px] text-slate-400 truncate">{{ pack.description || pack.filename }}</div>
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
-                    <span class="text-[10px] font-mono font-bold uppercase" :class="packDecisions[pack.filename] ? 'text-cyan-400' : 'text-slate-500'">
+                    <span class="text-[10px] font-mono font-bold uppercase" :class="packDecisions[pack.filename] ? 'text-accent-bright' : 'text-slate-500'">
                       {{ packDecisions[pack.filename] ? $t('server_packs_modal.accept') : $t('server_packs_modal.decline') }}
                     </span>
                     <button
                       type="button"
-                      class="w-10 h-5 rounded-full transition-colors relative focus:outline-none"
-                      :class="packDecisions[pack.filename] ? 'bg-cyan-500' : 'bg-slate-800 border border-slate-700'"
+                      class="w-10 h-5 rounded-full transition-colors relative focus:outline-none cursor-pointer"
+                      :class="packDecisions[pack.filename] ? 'bg-accent' : 'bg-well border border-white/15'"
                       @click="packDecisions[pack.filename] = !packDecisions[pack.filename]"
                     >
                       <span
@@ -106,10 +111,10 @@
               </label>
 
               <!-- Actions -->
-              <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+              <div class="flex items-center justify-between pt-2 border-t border-white/10">
                 <button
                   type="button"
-                  class="text-xs text-slate-400 hover:text-slate-200 transition"
+                  class="text-xs text-slate-400 hover:text-white transition"
                   @click="declineAllPacks"
                 >
                   {{ $t('server_packs_modal.decline_all') }}
@@ -124,10 +129,10 @@
               </div>
             </div>
 
-            <!-- Step 2 (or standalone): Shaders Prompt -->
+            <!-- Step 2 (or standalone): Shaders Prompt (Semantic Amber Alert on Smoked Glass) -->
             <div
               v-else-if="promptStep === 'shaders'"
-              class="w-full max-w-lg rounded-2xl border border-amber-500/40 bg-gradient-to-b from-[#160f06]/95 to-[#0b0c10]/95 p-6 text-amber-200 shadow-2xl backdrop-blur-xl ring-1 ring-amber-500/20"
+              class="z-stage-card z-modal-dialog w-full max-w-lg rounded-2xl border-amber-400/45 p-6 text-amber-100"
             >
               <div class="flex items-center justify-between gap-2 mb-3 border-b border-amber-500/20 pb-3">
                 <div class="flex items-center gap-3">
@@ -141,12 +146,12 @@
                       <h3 class="text-sm font-bold text-white">{{ $t('overlay.shader_recommended') }}</h3>
                       <span v-if="hasServerPacksPrompt" class="text-[9px] uppercase font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Step 2 of 2</span>
                     </div>
-                    <p class="text-[11px] text-amber-300/80">{{ $t('overlay.iris_oculus') }}</p>
+                    <p class="text-[11px] text-amber-300/85">{{ $t('overlay.iris_oculus') }}</p>
                   </div>
                 </div>
               </div>
 
-              <div class="my-3 rounded-xl bg-black/50 border border-amber-500/20 p-3.5">
+              <div class="my-3 rounded-xl bg-well/60 border border-amber-500/25 p-3.5">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-bold text-white">
                     {{ shaderPrompt?.shaderName || $t('overlay.iris_recommended_shaders') }}
@@ -165,13 +170,13 @@
                 <input
                   type="checkbox"
                   v-model="rememberShaders"
-                  class="rounded border-amber-500/40 bg-amber-950/50 text-amber-400 focus:ring-0 focus:ring-offset-0 cursor-pointer h-4 w-4"
+                  class="zircon-check"
                 />
                 <span class="font-medium text-[11px]">{{ $t('overlay.remember_shaders') }}</span>
               </label>
 
               <!-- Actions -->
-              <div class="flex items-center justify-end gap-2.5 mt-4 pt-3 border-t border-amber-500/20">
+              <div class="flex items-center justify-end gap-2.5 mt-4 pt-3 border-t border-white/10">
                 <button
                   type="button"
                   class="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
@@ -197,21 +202,21 @@
         <!-- Card Header Banner Specular Ambient Reflection -->
         <div
           v-if="bannerSource"
-          class="absolute inset-x-0 top-0 h-28 overflow-hidden pointer-events-none opacity-25 z-0"
+          class="absolute inset-x-0 top-0 h-28 overflow-hidden pointer-events-none opacity-30 z-0"
         >
           <img
             :src="bannerSource"
             alt=""
             class="w-full h-full object-cover blur-sm"
           />
-          <div class="absolute inset-0 bg-gradient-to-b from-transparent via-[#09111c]/60 to-[#09111c]" />
+          <div class="absolute inset-0 bg-gradient-to-b from-transparent via-card/65 to-card" />
         </div>
 
         <!-- Header: Branding, Title, Minigame Toggle, Stop/Close Actions -->
-        <div class="relative z-10 flex items-center justify-between gap-4 mb-6 pb-4 border-b border-white/5">
+        <div class="relative z-10 flex items-center justify-between gap-4 mb-5 pb-4 border-b border-white/10">
           <div class="flex items-center gap-3.5 min-w-0 flex-1">
             <!-- Server or Launcher Icon -->
-            <div class="relative shrink-0 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0e2130] to-[#08121c] border border-teal-500/35 shadow-inner">
+            <div class="relative shrink-0 flex h-11 w-11 items-center justify-center rounded-2xl bg-well/75 border border-white/15 shadow-inner">
               <img
                 v-if="server?.icon || server?.iconUrl"
                 :src="server?.icon || server?.iconUrl"
@@ -220,7 +225,7 @@
               />
               <svg
                 v-else
-                class="h-6 w-6 text-teal-300"
+                class="h-6 w-6 text-accent-bright"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -228,8 +233,8 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
               </svg>
               <span
-                class="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-[#09111c]"
-                :class="running ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-teal-400 animate-pulse shadow-[0_0_8px_#2dd4bf]'"
+                class="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-card"
+                :class="running ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-accent animate-pulse shadow-[0_0_8px_var(--color-accent-glow)]'"
               />
             </div>
 
@@ -238,18 +243,18 @@
                 <img
                   :src="zirconTitle"
                   alt="Zircon"
-                  class="h-5 w-auto max-w-[110px] select-none object-contain drop-shadow-[0_0_8px_rgba(71,210,201,0.3)]"
+                  class="h-5 w-auto max-w-[110px] select-none object-contain drop-shadow-[0_0_8px_var(--color-accent-glow)]"
                   draggable="false"
                 />
                 <span
                   class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
                   :class="running
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.2)]'
-                    : 'border-teal-500/40 bg-teal-500/15 text-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.2)]'"
+                    : 'border-accent/40 bg-accent/15 text-accent-bright shadow-[0_0_10px_var(--color-accent-glow)]'"
                 >
                   <span
                     class="h-1.5 w-1.5 rounded-full"
-                    :class="running ? 'bg-emerald-400' : 'bg-teal-400 animate-ping'"
+                    :class="running ? 'bg-emerald-400' : 'bg-accent-bright animate-ping'"
                   />
                   {{ running ? $t('overlay.online') : $t('overlay.booting') }}
                 </span>
@@ -257,7 +262,7 @@
               <h2 id="launch-dialog-title" class="mt-0.5 text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
                 {{ server?.name || (running ? $t('overlay.game_running') : $t('overlay.starting_mc')) }}
               </h2>
-              <p v-if="server?.address" class="text-[11px] font-mono text-teal-400/85 truncate">
+              <p v-if="server?.address" class="text-[11px] font-mono text-accent-bright/85 truncate">
                 {{ server.address }}
               </p>
             </div>
@@ -265,24 +270,25 @@
 
           <!-- Header Actions -->
           <div class="flex items-center gap-2 shrink-0">
-            <!-- 2048 Minigame Toggle Button -->
+            <!-- 2048 Minigame Toggle Pill -->
             <button
               type="button"
-              class="relative inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all duration-200"
+              class="relative inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer"
               :class="show2048
-                ? 'border-teal-400/60 bg-teal-500/20 text-teal-200 shadow-[0_0_14px_rgba(71,210,201,0.35)]'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:border-teal-500/40 hover:text-teal-200 hover:bg-teal-500/10'"
+                ? 'border-accent/55 text-white'
+                : 'border-white/12 bg-white/5 text-slate-300 hover:border-accent/45 hover:text-white hover:bg-white/10'"
+              :style="show2048 ? { background: 'var(--selected-surface)', boxShadow: 'var(--selected-shadow)' } : undefined"
               :title="show2048 ? $t('overlay.minigame_title_show') : $t('overlay.minigame_title_play')"
               @click="toggle2048"
             >
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="h-3.5 w-3.5 text-accent-bright" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="2" y="6" width="20" height="12" rx="4" />
                 <path d="M6 12h4m-2-2v4m7-2h.01m3-2h.01" stroke-linecap="round" />
               </svg>
               <span>{{ $t('overlay.minigame_2048') }}</span>
               <span
                 v-if="!show2048"
-                class="hidden sm:inline-block rounded-full bg-teal-400/20 px-1.5 py-0.2 text-[9px] font-black text-teal-300 border border-teal-400/30 uppercase"
+                class="hidden sm:inline-block rounded-full bg-accent/20 px-1.5 py-0.2 text-[9px] font-black text-accent-bright border border-accent/35 uppercase"
               >
                 {{ $t('overlay.play_badge') }}
               </span>
@@ -291,10 +297,11 @@
             <!-- Live Console Drawer Toggle Button -->
             <button
               type="button"
-              class="relative inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all duration-200"
+              class="relative inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all duration-200 cursor-pointer"
               :class="showConsole
-                ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shadow-[0_0_14px_rgba(71,210,201,0.35)]'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:border-cyan-500/40 hover:text-cyan-200 hover:bg-cyan-500/10'"
+                ? 'border-accent/55 text-white'
+                : 'border-white/12 bg-white/5 text-slate-300 hover:border-accent/45 hover:text-white hover:bg-white/10'"
+              :style="showConsole ? { background: 'var(--selected-surface)', boxShadow: 'var(--selected-shadow)' } : undefined"
               title="Toggle Live Console Output"
               @click="showConsole = !showConsole"
             >
@@ -305,25 +312,10 @@
               <span>Console</span>
               <span
                 v-if="consoleLines.length > 0"
-                class="rounded-full bg-cyan-400/20 px-1.5 py-0.2 text-[9px] font-mono font-bold text-cyan-300 border border-cyan-400/30"
+                class="rounded-full bg-white/10 px-1.5 py-0.2 text-[9px] font-mono font-bold text-slate-200 border border-white/15 tabular-nums"
               >
                 {{ consoleLines.length }}
               </span>
-            </button>
-
-            <!-- Character Forge Quick Access Button (shown in header when 2048 is expanded) -->
-            <button
-              v-if="show2048"
-              type="button"
-              class="relative inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-300 transition-all duration-200 hover:border-cyan-400/50 hover:text-cyan-200 hover:bg-cyan-500/10"
-              :title="$t('overlay.character_forge_tooltip')"
-              @click="$emit('open-skins')"
-            >
-              <svg class="h-3.5 w-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              <span>{{ $t('overlay.character_forge') }}</span>
             </button>
 
             <!-- Dismiss Error Button -->
@@ -367,17 +359,17 @@
           </div>
         </div>
 
-        <!-- Card Body: Single column or Dual-Pane Grid with 2048 -->
+        <!-- Card Body: Single column or Dual-Pane Grid with Animated 2048 Slide -->
         <div
-          class="relative z-10 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          class="relative z-10 overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
           :class="show2048 ? 'grid grid-cols-1 md:grid-cols-12 gap-6 items-start' : 'flex flex-col'"
         >
           <!-- Left Column: Launch Sequence & Status -->
-          <div :class="show2048 ? 'md:col-span-6 flex flex-col justify-between' : 'flex flex-col'">
+          <div :class="show2048 ? 'md:col-span-6 flex flex-col justify-between min-w-0' : 'flex flex-col min-w-0'">
             <!-- Launch Error State Banner -->
             <div
               v-if="error"
-              class="mb-6 rounded-2xl border border-rose-500/40 bg-rose-950/40 p-4 text-rose-200 shadow-lg shadow-rose-950/40"
+              class="mb-6 rounded-2xl border border-rose-500/45 bg-rose-950/45 p-4 text-rose-200 shadow-lg shadow-rose-950/30"
             >
               <div class="flex items-center gap-2 text-xs font-extrabold text-rose-400">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -385,58 +377,54 @@
                 </svg>
                 <span>{{ $t('overlay.launch_failed') }}</span>
               </div>
-              <p class="mt-2 text-xs leading-relaxed text-rose-200/90 break-words font-mono bg-rose-950/60 p-2.5 rounded-xl border border-rose-900/50">
+              <p class="mt-2 text-xs leading-relaxed text-rose-200/90 break-words font-mono bg-well/65 p-2.5 rounded-xl border border-rose-500/30">
                 {{ error }}
               </p>
             </div>
 
             <!-- Standard Launch Lifecycle View -->
             <template v-if="!error">
-              <!-- 2026 Stage Timeline Pipeline with Isolated Interconnects (no line through checkboxes) -->
-              <div class="relative mb-6 rounded-2xl bg-[#070c14]/80 border border-teal-500/15 p-4 shadow-inner">
+              <!-- Stage Timeline Pipeline (Recessed Smoked Glass Well) -->
+              <div class="relative z-well mb-5 rounded-2xl p-4">
                 <div class="grid grid-cols-5 gap-1 items-start">
                   <div
                     v-for="(st, idx) in stages"
                     :key="idx"
                     class="relative flex flex-col items-center text-center transition-all duration-300"
-                    :class="idx <= currentStageIndex ? 'opacity-100' : 'opacity-40'"
+                    :class="idx <= currentStageIndex ? 'opacity-100' : 'opacity-45'"
                   >
-                    <!-- Connector line to next node (stops before entering circle boundaries) -->
+                    <!-- Connector line to next node -->
                     <div
                       v-if="idx < stages.length - 1"
                       class="absolute top-4 left-[calc(50%+18px)] right-[calc(-50%+18px)] h-0.5 pointer-events-none z-0"
                     >
-                      <!-- Inactive track -->
-                      <div class="w-full h-full bg-slate-800/80 rounded-full overflow-hidden">
-                        <!-- Active filled track -->
+                      <div class="w-full h-full bg-white/10 rounded-full overflow-hidden">
                         <div
-                          class="h-full bg-gradient-to-r from-teal-400 to-emerald-400 transition-all duration-500"
+                          class="h-full transition-all duration-500"
+                          style="background: linear-gradient(90deg, var(--color-accent), rgb(var(--accent-skew-1-rgb, 45 212 191)));"
                           :style="{ width: idx < currentStageIndex ? '100%' : '0%' }"
                         />
                       </div>
                     </div>
 
-                    <!-- Stage Node Badge (Opaque background so nothing can ever show through the checkmark) -->
+                    <!-- Stage Node Badge -->
                     <div
                       class="relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold transition-all duration-300 shadow-md"
                       :class="stageBadgeClass(idx)"
                     >
-                      <!-- Completed stage -->
                       <svg v-if="idx < currentStageIndex" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
                       </svg>
-                      <!-- Active stage -->
                       <span v-else-if="idx === currentStageIndex" class="relative flex h-2.5 w-2.5">
-                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" />
-                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-teal-300" />
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-bright opacity-75" />
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-accent-bright" />
                       </span>
-                      <!-- Future stage -->
-                      <span v-else class="text-slate-500 font-mono text-[11px]">{{ idx + 1 }}</span>
+                      <span v-else class="text-slate-500 font-mono text-[11px] tabular-nums">{{ idx + 1 }}</span>
                     </div>
 
                     <span
                       class="mt-2 text-[11px] font-bold leading-tight"
-                      :class="idx === currentStageIndex ? 'text-teal-300' : (idx < currentStageIndex ? 'text-slate-200' : 'text-slate-400')"
+                      :class="idx === currentStageIndex ? 'text-accent-bright' : (idx < currentStageIndex ? 'text-slate-200' : 'text-slate-400')"
                     >
                       {{ $t('overlay.stage_' + st.key) }}
                     </span>
@@ -448,27 +436,26 @@
               </div>
 
               <!-- Rotating Tip / Insights Card -->
-              <div class="mb-5 min-h-[78px] rounded-2xl border border-teal-500/15 bg-[#060b12]/80 p-3.5 shadow-inner">
+              <div class="z-well mb-5 min-h-[76px] rounded-2xl p-3.5">
                 <Transition name="tip-fade" mode="out-in">
                   <div :key="activeTipIndex">
                     <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-teal-300">
-                        <svg class="h-3.5 w-3.5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <div class="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-accent-bright">
+                        <svg class="h-3.5 w-3.5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <span>{{ $t(tips[activeTipIndex].headlineKey) }}</span>
                       </div>
-                      <!-- Pips -->
                       <div class="flex items-center gap-1">
                         <span
                           v-for="(_, tIdx) in tips"
                           :key="tIdx"
                           class="h-1 rounded-full transition-all duration-300"
-                          :class="tIdx === activeTipIndex ? 'w-3.5 bg-teal-400' : 'w-1 bg-white/20'"
+                          :class="tIdx === activeTipIndex ? 'w-3.5 bg-accent-bright' : 'w-1 bg-white/20'"
                         />
                       </div>
                     </div>
-                    <p class="mt-1.5 text-[11px] leading-relaxed text-[#b4c4cb]">
+                    <p class="mt-1.5 text-[11px] leading-relaxed text-slate-300">
                       {{ $t(tips[activeTipIndex].messageKey) }}
                     </p>
                   </div>
@@ -479,23 +466,27 @@
               <div class="space-y-2">
                 <div class="flex items-center justify-between text-xs font-semibold">
                   <span class="truncate text-slate-200 pr-2 flex items-center gap-2">
-                    <span class="h-2 w-2 rounded-full bg-teal-400" :class="{ 'animate-ping': !running }" />
+                    <span class="h-2 w-2 rounded-full bg-accent-bright" :class="{ 'animate-ping': !running }" />
                     <span class="truncate">{{ status || (running ? $t('overlay.mc_active') : $t('overlay.preparing_env')) }}</span>
                   </span>
-                  <span v-if="progress !== null" class="shrink-0 font-mono font-black text-teal-300 text-sm">
+                  <span v-if="progress !== null" class="shrink-0 font-mono font-black text-accent-bright text-sm tabular-nums">
                     {{ Math.round(progress * 100) }}%
                   </span>
-                  <span v-else class="shrink-0 text-teal-400/80 animate-pulse font-mono text-[11px] font-bold">
+                  <span v-else class="shrink-0 text-accent-bright/85 animate-pulse font-mono text-[11px] font-bold">
                     {{ running ? $t('overlay.status_active') : $t('overlay.status_syncing') }}
                   </span>
                 </div>
 
-                <!-- Luminous Shimmer Progress Bar -->
-                <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#0a121c] ring-1 ring-inset ring-teal-500/20 p-0.5">
+                <!-- Luminous Specular Shimmer Progress Bar -->
+                <div class="h-2.5 w-full overflow-hidden rounded-full bg-well/80 border border-white/10 p-0.5">
                   <div
-                    class="h-full rounded-full bg-gradient-to-r from-teal-400 via-cyan-300 to-emerald-400 transition-all duration-300 ease-out shadow-[0_0_12px_rgba(71,210,201,0.5)]"
+                    class="h-full rounded-full transition-all duration-300 ease-out"
                     :class="{ 'indeterminate-bar': progress === null && !running }"
-                    :style="{ width: running ? '100%' : (progress === null ? '35%' : `${Math.min(100, Math.max(5, Math.round(progress * 100)))}%`) }"
+                    :style="{
+                      width: running ? '100%' : (progress === null ? '35%' : `${Math.min(100, Math.max(5, Math.round(progress * 100)))}%`),
+                      background: 'linear-gradient(90deg, var(--color-accent) 0%, var(--color-accent-bright) 55%, rgb(var(--accent-skew-1-rgb, 45 212 191)) 100%)',
+                      boxShadow: '0 0 12px var(--color-accent-glow)'
+                    }"
                   />
                 </div>
               </div>
@@ -504,13 +495,13 @@
               <Transition name="drawer-expand">
                 <div
                   v-if="showConsole"
-                  class="mt-4 rounded-2xl border border-cyan-500/30 bg-[#060a12]/95 p-3.5 shadow-2xl flex flex-col gap-2 ring-1 ring-cyan-500/20"
+                  class="mt-4 rounded-2xl border border-white/14 bg-well/80 p-3.5 shadow-xl flex flex-col gap-2"
                 >
-                  <div class="flex items-center justify-between border-b border-slate-800 pb-2 px-1">
+                  <div class="flex items-center justify-between border-b border-white/10 pb-2 px-1">
                     <div class="flex items-center gap-2">
                       <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
                       <span class="text-xs font-bold text-slate-200 font-mono">Live Minecraft Console</span>
-                      <span class="text-[10px] text-slate-500 font-mono">({{ consoleLines.length }} lines)</span>
+                      <span class="text-[10px] text-slate-500 font-mono tabular-nums">({{ consoleLines.length }} lines)</span>
                     </div>
                     <div class="flex items-center gap-2">
                       <label class="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 cursor-pointer select-none">
@@ -518,14 +509,14 @@
                       </label>
                       <button
                         type="button"
-                        class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+                        class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-colors cursor-pointer"
                         @click="copyConsoleLogs"
                       >
                         {{ copiedConsole ? 'Copied!' : 'Copy' }}
                       </button>
                       <button
                         type="button"
-                        class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                        class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
                         @click="consoleLines = []"
                       >
                         Clear
@@ -534,7 +525,7 @@
                   </div>
                   <div
                     ref="consoleBoxRef"
-                    class="bg-black/60 rounded-xl p-3 font-mono text-[10px] leading-relaxed text-slate-300 max-h-[170px] overflow-y-auto whitespace-pre-wrap space-y-0.5 select-text shadow-inner"
+                    class="bg-black/45 rounded-xl p-3 font-mono text-[10px] leading-relaxed text-slate-300 max-h-[170px] overflow-y-auto whitespace-pre-wrap space-y-0.5 select-text shadow-inner border border-white/5"
                   >
                     <template v-if="consoleLines.length > 0">
                       <div
@@ -551,75 +542,51 @@
               </Transition>
             </template>
 
-            <!-- Minigame Teaser Banner (shown only when 2048 is not expanded) -->
+            <!-- Unified Quick Actions Dock (when 2048 is collapsed) -->
             <div
               v-if="!show2048"
-              class="mt-5 rounded-2xl border border-teal-500/20 bg-gradient-to-r from-teal-950/30 via-[#0a1624]/60 to-[#071018]/80 p-3 flex items-center justify-between gap-3 shadow-md"
+              class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3"
             >
-              <div class="flex items-center gap-2.5">
-                <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/15 border border-teal-400/30 text-teal-300">
-                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="6" width="20" height="12" rx="4" />
-                    <path d="M6 12h4m-2-2v4m7-2h.01m3-2h.01" stroke-linecap="round" />
+              <!-- 2048 Minigame Quick Card -->
+              <div class="z-well rounded-2xl p-3 flex items-center justify-between gap-2.5 border border-white/10">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 border border-accent/35 text-accent-bright">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="6" width="20" height="12" rx="4" />
+                      <path d="M6 12h4m-2-2v4m7-2h.01m3-2h.01" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-white truncate">{{ $t('overlay.play_2048_teaser') }}</div>
+                    <div class="text-[10px] text-slate-400 truncate">{{ $t('overlay.play_2048_desc') }}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="shrink-0 z-btn-accent text-[11px] font-black px-3 py-1.5 rounded-xl flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                  @click="toggle2048"
+                >
+                  <span>{{ $t('overlay.play_now') }}</span>
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
-                </div>
-                <div>
-                  <div class="text-xs font-bold text-white">{{ $t('overlay.play_2048_teaser') }}</div>
-                  <div class="text-[10px] text-slate-400">{{ $t('overlay.play_2048_desc') }}</div>
-                </div>
+                </button>
               </div>
-              <button
-                type="button"
-                class="shrink-0 z-btn-accent text-[11px] font-black px-3 py-1.5 rounded-xl shadow-md flex items-center gap-1.5 active:scale-95 transition-all"
-                @click="toggle2048"
-              >
-                <span>{{ $t('overlay.play_now') }}</span>
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Character Forge Quick Access Teaser (shown when 2048 is not expanded) -->
-            <div
-              v-if="!show2048"
-              class="mt-3 rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-cyan-950/30 via-[#0a1624]/60 to-[#071018]/80 p-3 flex items-center justify-between gap-3 shadow-md"
-            >
-              <div class="flex items-center gap-2.5">
-                <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
-                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                </div>
-                <div>
-                  <div class="text-xs font-bold text-white">{{ $t('overlay.forge_teaser') }}</div>
-                  <div class="text-[10px] text-slate-400">{{ $t('overlay.forge_desc') }}</div>
-                </div>
-              </div>
-              <button
-                type="button"
-                class="shrink-0 z-btn-ghost text-[11px] font-bold px-3 py-1.5 rounded-xl border border-cyan-400/30 text-cyan-300 hover:bg-cyan-500/20 shadow-md flex items-center gap-1.5 active:scale-95 transition-all"
-                @click="$emit('open-skins')"
-              >
-                <span>{{ $t('overlay.open_forge') }}</span>
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-              </button>
             </div>
           </div>
 
-          <!-- Right Column: Embedded 2048 Minigame -->
-          <div
-            v-if="show2048"
-            class="md:col-span-6 flex flex-col h-full border-t md:border-t-0 md:border-l border-white/5 pt-4 md:pt-0 md:pl-6 animate-fade-in"
-          >
-            <Game2048
-              :embedded="true"
-              @close="toggle2048"
-            />
-          </div>
+          <!-- Right Column: Embedded 2048 Minigame (DexPad Pane Slide) -->
+          <Transition name="z-pane-slide">
+            <div
+              v-if="show2048"
+              class="md:col-span-6 flex flex-col h-full border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-6 min-w-0"
+            >
+              <Game2048
+                :embedded="true"
+                @close="toggle2048"
+              />
+            </div>
+          </Transition>
         </div>
       </div>
     </div>
@@ -973,12 +940,12 @@ watch(
 
 function stageBadgeClass(idx) {
   if (idx < currentStageIndex.value) {
-    return 'bg-[#091f28] text-teal-300 border border-teal-500/70 shadow-[0_0_10px_rgba(71,210,201,0.25)]';
+    return 'bg-card/90 text-accent-bright border border-accent/65 shadow-[0_0_12px_var(--color-accent-glow)]';
   }
   if (idx === currentStageIndex.value) {
-    return 'bg-[#0c2937] text-teal-200 border border-teal-400 ring-4 ring-teal-400/20 shadow-[0_0_15px_rgba(71,210,201,0.45)]';
+    return 'bg-card text-accent-bright border border-accent ring-4 ring-accent/20 shadow-[0_0_16px_var(--color-accent-glow)]';
   }
-  return 'bg-[#08111c] text-slate-500 border border-slate-800';
+  return 'bg-well/75 text-slate-500 border border-white/10';
 }
 
 function toggle2048() {

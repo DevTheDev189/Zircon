@@ -192,6 +192,19 @@ impl CurseForgeApiClient {
         })
     }
 
+    /// Fetches the raw HTML description of a CurseForge mod.
+    pub async fn get_mod_description(&self, mod_id: i64) -> Result<String, ApiError> {
+        let text = self
+            .get(&format!("{BASE_URL}/mods/{mod_id}/description"))
+            .await?;
+        let root: serde_json::Value = serde_json::from_str(&text)?;
+        Ok(root
+            .get("data")
+            .and_then(|d| d.as_str())
+            .unwrap_or("")
+            .to_string())
+    }
+
     /// Batch fetches file metadata for multiple CurseForge file IDs.
     pub async fn get_files(&self, file_ids: &[i64]) -> Result<Vec<CurseForgeFile>, ApiError> {
         if file_ids.is_empty() {
@@ -317,6 +330,29 @@ pub struct CurseForgeMod {
     pub authors: Vec<CurseForgeAuthor>,
     #[serde(default)]
     pub categories: Vec<CurseForgeCategory>,
+    #[serde(default)]
+    pub screenshots: Vec<CurseForgeScreenshot>,
+    #[serde(default)]
+    pub date_modified: Option<String>,
+    #[serde(default)]
+    pub allow_mod_distribution: Option<bool>,
+}
+
+/// A screenshot asset attached to a CurseForge project.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurseForgeScreenshot {
+    pub id: i64,
+    #[serde(default)]
+    pub mod_id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub thumbnail_url: String,
+    #[serde(default)]
+    pub url: String,
 }
 
 impl CurseForgeMod {

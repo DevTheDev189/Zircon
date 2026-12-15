@@ -288,6 +288,32 @@ struct SearchResponse {
     hits: Vec<ModrinthSearchHit>,
 }
 
+/// A gallery image returned on `ModrinthProject`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+pub struct ModrinthGalleryImage {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub featured: bool,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// License metadata returned on `ModrinthProject`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+pub struct ModrinthLicense {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
 /// Public project metadata from `GET /project/{id}`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
@@ -300,15 +326,41 @@ pub struct ModrinthProject {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
     pub icon_url: String,
     #[serde(default)]
     pub author: String,
     #[serde(default)]
     pub downloads: u64,
     #[serde(default)]
+    pub followers: u64,
+    #[serde(default)]
     pub client_side: Option<String>,
     #[serde(default)]
     pub server_side: Option<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub loaders: Vec<String>,
+    #[serde(default)]
+    pub game_versions: Vec<String>,
+    #[serde(default)]
+    pub gallery: Vec<ModrinthGalleryImage>,
+    #[serde(default)]
+    pub license: Option<ModrinthLicense>,
+    #[serde(default)]
+    pub source_url: Option<String>,
+    #[serde(default)]
+    pub wiki_url: Option<String>,
+    #[serde(default)]
+    pub issues_url: Option<String>,
+    #[serde(default)]
+    pub discord_url: Option<String>,
+    #[serde(default)]
+    pub updated: Option<String>,
+    #[serde(default)]
+    pub published: Option<String>,
 }
 
 /// A dependency declared on a Modrinth version.

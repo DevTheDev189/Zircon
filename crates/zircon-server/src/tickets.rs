@@ -42,6 +42,7 @@ pub const MAX_IDENTIFIER_LEN: usize = 64;
 struct TicketEntry {
     expiry: Instant,
     client_ip: Option<IpAddr>,
+    instance_id: Option<String>,
 }
 
 /// In-memory join ticket store. Keys are lower-cased identifiers
@@ -83,6 +84,16 @@ impl JoinTicketManager {
         client_ip: Option<IpAddr>,
         ttl: Duration,
     ) {
+        self.register_ticket_for_instance(identifier, client_ip, None, ttl);
+    }
+
+    pub fn register_ticket_for_instance(
+        &self,
+        identifier: &str,
+        client_ip: Option<IpAddr>,
+        instance_id: Option<String>,
+        ttl: Duration,
+    ) {
         let trimmed = identifier.trim();
         if trimmed.is_empty()
             || trimmed.len() > MAX_IDENTIFIER_LEN
@@ -110,8 +121,22 @@ impl JoinTicketManager {
             TicketEntry {
                 expiry,
                 client_ip: client_ip.map(|ip| ip.to_canonical()),
+                instance_id: instance_id.filter(|s| !s.trim().is_empty()),
             },
         );
+    }
+
+    /// Returns the bound `instance_id` for a valid ticket without consuming it.
+    pub fn peek_ticket_instance(&self, identifier: &str) -> Option<String> {
+        let key = identifier.trim().to_ascii_lowercase();
+        if key.is_empty() || key.len() > MAX_IDENTIFIER_LEN {
+            return None;
+        }
+        let now = Instant::now();
+        self.active_tickets
+            .get(&key)
+            .filter(|entry| entry.expiry > now)
+            .and_then(|entry| entry.instance_id.clone())
     }
 
     /// Checks and consumes (one-time use) the ticket for an identifier.

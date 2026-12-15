@@ -66,7 +66,7 @@ html.font-lexend .font-sans {
   font-family: 'Lexend', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
 }
 
-/* UI Scale Zooms */
+/* Accessibility UI Scale Zooms (Launcher-specific) */
 html[data-ui-scale="1.15"] #app {
   zoom: 1.15;
 }
@@ -75,28 +75,6 @@ html[data-ui-scale="1.25"] #app {
 }
 html[data-ui-scale="1.4"] #app {
   zoom: 1.4;
-}
-
-/* Reduced Motion Mode */
-html.reduce-motion,
-html.reduce-motion * {
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
-}
-
-/* High Contrast Mode */
-html.high-contrast {
-  --color-card: #04070b !important;
-  --color-well: #000000 !important;
-  --card-opacity: 1 !important;
-  --card-blur: 0px !important;
-  --border-opacity: 1 !important;
-  --color-border: #38bdf8 !important;
-}
-html.high-contrast .z-card {
-  border: 2px solid #38bdf8 !important;
-  box-shadow: none !important;
 }
 
 @layer base {
@@ -127,7 +105,7 @@ html.high-contrast .z-card {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(var(--color-border-rgb), 0.45);
+    background: rgb(var(--color-border-rgb) / 0.45);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
@@ -136,30 +114,10 @@ html.high-contrast .z-card {
 }
 
 @layer components {
-  .zircon-drop-zone {
-    background: radial-gradient(circle at 50% 30%, rgba(var(--color-accent-rgb), 0.06), rgba(var(--color-card-rgb), 0.75));
-    border: 2px dashed var(--color-accent-border);
-    border-radius: var(--border-radius-card);
-    transition: all 0.2s ease-in-out;
-  }
-  .zircon-drop-zone:hover,
-  .zircon-drop-zone.dragging {
-    background: radial-gradient(circle at 50% 30%, rgba(var(--color-accent-rgb), 0.14), rgba(var(--color-card-rgb), 0.9));
-    border-color: var(--color-accent);
-    box-shadow: 0 0 25px var(--color-accent-glow);
-  }
-
-  .zircon-progress-bar {
-    background: linear-gradient(90deg, var(--color-accent), var(--color-accent-bright), var(--color-accent));
-    background-size: 200% 100%;
-    animation: zircon-shimmer 2s infinite linear;
-    box-shadow: 0 0 12px var(--color-accent-glow-strong);
-  }
-
-  /* Universal Dark Surface Adaptations for Modals, Cards & Panels */
+  /* Universal Dark Surface Adaptations for Launcher Modals, Cards & Panels */
   [class*="bg-[#0e1622]"],
   [class*="bg-[#0e1722]"] {
-    background-color: rgba(var(--color-card-rgb), var(--card-opacity)) !important;
+    background-color: rgb(var(--color-card-rgb) / var(--card-opacity)) !important;
   }
   [class*="bg-[#070b10]"] {
     background-color: var(--color-well) !important;
@@ -171,10 +129,10 @@ html.high-contrast .z-card {
   [class*="bg-[#070b0f]"],
   [class*="bg-[#070b0f]/85"],
   [class*="bg-[#070b0f]/95"] {
-    background-color: rgba(var(--color-bg-rgb), 0.88) !important;
+    background-color: rgb(var(--color-bg-rgb) / 0.88) !important;
   }
   [class*="bg-[#0e1620]"] {
-    background-color: rgba(var(--color-card-rgb), var(--card-opacity)) !important;
+    background-color: rgb(var(--color-card-rgb) / var(--card-opacity)) !important;
   }
 }
 
@@ -268,28 +226,37 @@ html.high-contrast .z-card {
   position: fixed;
   inset: 0;
   z-index: 99999;
-  background: rgba(4, 7, 13, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgb(var(--color-bg-rgb, 4 7 13) / 0.54);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
-  animation: z-alert-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: z-alert-fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .z-alert-backdrop.closing {
-  animation: z-alert-fade-out 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: z-alert-fade-out 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
 
 .z-alert-card {
   position: relative;
   width: 100%;
   max-width: 440px;
-  background: radial-gradient(135% 135% at 50% 0%, #111b2b 0%, #080d16 100%);
-  border: 1px solid var(--color-accent-border, rgba(71, 210, 201, 0.35));
+  background:
+    linear-gradient(
+      140deg,
+      rgba(var(--color-accent-comma, 71, 210, 201), 0.14) 0%,
+      rgba(var(--accent-skew-2-rgb, 99, 102, 241), 0.05) 48%,
+      transparent 84%
+    ),
+    rgb(var(--color-card-rgb, 14 22 34) / 0.78);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 1.25rem;
-  box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.9), 0 -4px 30px var(--color-accent-glow, rgba(71, 210, 201, 0.28)), 0 0 35px var(--color-accent-glow, rgba(71, 210, 201, 0.2)), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  box-shadow: 0 28px 64px -12px rgba(0, 0, 0, 0.85), inset 0 1px 1.5px rgba(255, 255, 255, 0.18);
   padding: 1.75rem 1.5rem 1.5rem;
   display: flex;
   flex-direction: column;
@@ -297,7 +264,7 @@ html.high-contrast .z-card {
   text-align: center;
   gap: 1.125rem;
   overflow: hidden;
-  animation: z-alert-pop-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: z-alert-pop-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .z-alert-backdrop.closing .z-alert-card {
@@ -490,4 +457,216 @@ html.high-contrast .z-card {
 .stack-flip-leave-to {
   opacity: 0;
   transform: translateY(6px);
+}
+
+/* ==========================================================================
+   DEX-STYLE SPATIAL CARD CHOREOGRAPHY ACROSS THE AMBIENT BACKGROUND
+   Rule: Outer panes only animate `transform` (never opacity/filter) so
+   child backdrop-filter glass blurs remain razor-sharp on every frame.
+   ========================================================================== */
+
+.z-workspace-pane-left {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.z-workspace-pane-right {
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.z-workspace-shell.is-parted .z-workspace-pane-left {
+  transform: translate3d(calc(-100% - 48px), 0, 0);
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.z-workspace-shell.is-parted .z-workspace-pane-right {
+  transform: translate3d(calc(100% + 48px), 0, 0);
+  pointer-events: none;
+  transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.z-workspace-shell.is-parted .z-workspace-pane-left > *,
+.z-workspace-shell.is-parted .z-workspace-pane-right > * {
+  animation: zCardContentBlurOut 0.42s ease forwards;
+}
+
+/* Overhead Stage-Drop Overlay (Launch card & modals drop smoothly onto stage) */
+.z-stage-overlay-enter-active {
+  transition: opacity 0.24s ease;
+}
+.z-stage-overlay-leave-active {
+  transition: opacity 0.26s ease 0.06s;
+  pointer-events: none;
+}
+.z-stage-overlay-enter-from,
+.z-stage-overlay-leave-to {
+  opacity: 0;
+}
+
+.z-stage-overlay-enter-active .z-stage-card {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.z-stage-overlay-leave-active .z-stage-card {
+  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.z-stage-overlay-enter-from .z-stage-card {
+  transform: translate3d(0, -64px, 0) scale(0.97);
+}
+.z-stage-overlay-leave-to .z-stage-card {
+  transform: translate3d(0, -48px, 0) scale(0.97);
+}
+.z-stage-overlay-leave-active .z-stage-card > * {
+  animation: zCardContentBlurOut 0.32s ease forwards;
+}
+
+/* Split-Pane Spatial Card Parting (e.g., Grid <-> Split or Modal Parting) */
+.z-pane-slide-enter-active,
+.z-pane-back-slide-enter-active {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.z-pane-slide-leave-active,
+.z-pane-back-slide-leave-active {
+  transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+.z-pane-slide-enter-from {
+  transform: translate3d(44px, 0, 0);
+}
+.z-pane-slide-leave-to {
+  transform: translate3d(-44px, 0, 0);
+}
+.z-pane-back-slide-enter-from {
+  transform: translate3d(-44px, 0, 0);
+}
+.z-pane-back-slide-leave-to {
+  transform: translate3d(44px, 0, 0);
+}
+.z-pane-slide-leave-active > *,
+.z-pane-back-slide-leave-active > * {
+  animation: zCardContentBlurOut 0.26s ease forwards;
+}
+
+/* ==========================================================================
+   PER-PIECE INDEPENDENT SLIDING ORCHESTRATION (Bulletproof v-show State)
+   No Transition+KeepAlive conflicts; active view always settles at identity
+   transform, and backdrop-filter glass stays sharp on every frame.
+   ========================================================================== */
+
+.z-view-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* Prevent nested scrollbars/clipping from truncating 125vw offscreen travel during view switches */
+.z-view-stage.is-leaving,
+.z-view-stage.is-entering-from,
+.z-view-stage.is-entering,
+.z-view-stage.is-leaving .z-scroll-pane,
+.z-view-stage.is-entering-from .z-scroll-pane,
+.z-view-stage.is-entering .z-scroll-pane {
+  overflow: visible !important;
+}
+
+/* Leaving state: every piece slides cleanly offscreen to the right */
+.z-view-stage.is-leaving {
+  pointer-events: none;
+  z-index: 1;
+}
+.z-view-stage.is-leaving .z-piece-top {
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  transform: translate3d(125vw, 0, 0) !important;
+}
+.z-view-stage.is-leaving .z-piece-right {
+  transition: transform 0.64s cubic-bezier(0.32, 0.72, 0, 1) 0.03s !important;
+  transform: translate3d(125vw, 0, 0) !important;
+}
+.z-view-stage.is-leaving .z-piece-left {
+  transition: transform 0.66s cubic-bezier(0.32, 0.72, 0, 1) 0.06s !important;
+  transform: translate3d(125vw, 0, 0) !important;
+}
+.z-view-stage.is-leaving .z-piece-bottom {
+  transition: transform 0.68s cubic-bezier(0.32, 0.72, 0, 1) 0.09s !important;
+  transform: translate3d(125vw, 0, 0) !important;
+}
+.z-view-stage.is-leaving .z-card-stagger {
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  transition-delay: calc(40ms + min(var(--z-stagger, 0), 8) * 35ms) !important;
+  transform: translate3d(125vw, 0, 0) !important;
+}
+
+/* Entering state: every piece starts offscreen at the right corner and glides left into place */
+.z-view-stage.is-entering-from .z-piece-top,
+.z-view-stage.is-entering-from .z-piece-left,
+.z-view-stage.is-entering-from .z-piece-right,
+.z-view-stage.is-entering-from .z-piece-bottom,
+.z-view-stage.is-entering-from .z-card-stagger {
+  transition: none !important;
+  transform: translate3d(125vw, 35vh, 0) !important;
+}
+
+.z-view-stage.is-entering {
+  z-index: 2;
+}
+.z-view-stage.is-entering .z-piece-top {
+  transition: transform 0.84s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+.z-view-stage.is-entering .z-piece-left {
+  transition: transform 0.88s cubic-bezier(0.16, 1, 0.3, 1) 0.06s !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+.z-view-stage.is-entering .z-piece-right {
+  transition: transform 0.88s cubic-bezier(0.16, 1, 0.3, 1) 0.12s !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+.z-view-stage.is-entering .z-piece-bottom {
+  transition: transform 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.16s !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+.z-view-stage.is-entering .z-card-stagger {
+  transition: transform 0.88s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition-delay: calc(80ms + min(var(--z-stagger, 0), 8) * 55ms) !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+
+/* Smooth Grid Filter / Sort / Hide Reflow */
+.z-grid-flip-move {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.z-grid-flip-enter-active {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+.z-grid-flip-leave-active {
+  transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.16s ease;
+  pointer-events: none;
+}
+.z-grid-flip-enter-from,
+.z-grid-flip-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.96);
+}
+
+/* Status Pill Swap (Standby <-> Live PID) */
+.z-pill-switch-enter-active,
+.z-pill-switch-leave-active {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+}
+.z-pill-switch-enter-from {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.94);
+}
+.z-pill-switch-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.94);
+}
+
+/* Interactive Tactile Button Micro-Polish */
+.z-btn-accent {
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, filter 0.2s ease !important;
+}
+.z-btn-accent:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.z-btn-accent:active:not(:disabled) {
+  transform: translateY(0) scale(0.97) !important;
 }
