@@ -1,0 +1,367 @@
+//! Agentic Zirky Chat engine with tool calling across launcher settings and
+//! remote Zircon Server MCP tools.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use super::{AiProvider, ZirkyAiConfig};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyChatMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyChatContext {
+    pub app: Option<String>,
+    pub active_view: Option<String>,
+    pub instance_id: Option<String>,
+    pub instance_name: Option<String>,
+    pub server_url: Option<String>,
+    pub server_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyToolEvent {
+    pub tool: String,
+    pub success: bool,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyUiAction {
+    pub kind: String,
+    pub payload: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyChatResponse {
+    pub reply: String,
+    pub tool_events: Vec<ZirkyToolEvent>,
+    pub ui_actions: Vec<ZirkyUiAction>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ToolSchema {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+}
+
+pub type LocalToolExecutor<'a> = Box<
+    dyn FnMut(String, Value) -> Pin<Box<dyn Future<Output = Option<(bool, Value, Option<ZirkyUiAction>)>> + Send>>
+        + Send
+        + 'a,
+>;
+
+pub fn launcher_tool_schemas() -> Vec<ToolSchema> {
+    vec![
+        ToolSchema {
+            name: "get_launcher_settings".into(),
+            description: "Reads current Zircon Launcher theme, memory, GPU, and accessibility settings.".into(),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolSchema {
+            name: "get_system_specs".into(),
+            description: "Reads host total RAM (GB) and CPU core count.".into(),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolSchema {
+            name: "set_theme_appearance".into(),
+            description: "Changes Zircon Launcher's visual theme, background preset, button style, or glass effect live.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "theme": {
+                        "type": "string",
+                        "enum": ["zircon-cyan", "amethyst-purple", "emerald-green", "redstone-crimson", "blaze-amber", "diamond-blue", "obsidian-slate"]
+                    },
+                    "bgTheme": {
+                        "type": "string",
+                        "enum": ["deep-void", "oled-black", "abyssal-navy", "carbon-slate", "royal-obsidian", "emerald-shadow"]
+                    },
+                    "buttonStyle": { "type": "string", "enum": ["rounded", "pill", "sharp"] },
+                    "glassEffect": { "type": "string", "enum": ["standard", "frosted", "solid"] }
+                }
+            }),
+        },
+        ToolSchema {
+            name: "set_accessibility_options".into(),
+            description: "Updates UI scale, reduceMotion, highContrast, fontFamily, or colorblindBadges.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "uiScale": { "type": "number", "minimum": 1.0, "maximum": 1.4 },
+                    "reduceMotion": { "type": "boolean" },
+                    "highContrast": { "type": "boolean" },
+                    "fontFamily": { "type": "string", "enum": ["default", "open-dyslexic", "lexend"] },
+                    "colorblindBadges": { "type": "boolean" }
+                }
+            }),
+        },
+        ToolSchema {
+            name: "tune_jvm_and_memory".into(),
+            description: "Updates allocated Minecraft RAM (GB, 2-16) and optional custom JVM flags.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "memoryGb": { "type": "integer", "minimum": 2, "maximum": 16 },
+                    "customJvmArgs": { "type": "string" }
+                }
+            }),
+        },
+    ]
+}
+
+pub async fn run_zirky_chat(
+    cfg: &ZirkyAiConfig,
+    messages: &[ZirkyChatMessage],
+    context: &ZirkyChatContext,
+    mut exec_local: LocalToolExecutor<'_>,
+) -> Result<ZirkyChatResponse, String> {
+    let provider = AiProvider::from_str_lossy(&cfg.provider);
+    let api_key = cfg
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if provider.requires_api_key() && api_key.is_none() {
+        return Err(format!(
+            "No auth configured for {}. Sign in or add an API key in Settings -> Zirky AI.",
+            provider.as_str()
+        ));
+    }
+
+    let model = cfg
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| provider.default_model());
+    let base_url = cfg
+        .base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| provider.default_base_url())
+        .trim_end_matches('/');
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(45))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let mut tools = launcher_tool_schemas();
+    let server_mcp = match (
+        context.server_url.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        context.server_token.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+    ) {
+        (Some(url), Some(tok)) => Some((url.trim_end_matches('/').to_string(), tok.to_string())),
+        _ => None,
+    };
+
+    if let Some((ref srv_url, ref srv_tok)) = server_mcp {
+        if let Ok(resp) = client
+            .get(format!("{srv_url}/api/mcp/tools"))
+            .header("Authorization", format!("Bearer {srv_tok}"))
+            .send()
+            .await
+        {
+            if let Ok(val) = resp.json::<Value>().await {
+                if let Some(arr) = val["tools"].as_array() {
+                    for t in arr {
+                        if let (Some(name), Some(desc)) =
+                            (t["name"].as_str(), t["description"].as_str())
+                        {
+                            tools.push(ToolSchema {
+                                name: name.to_string(),
+                                description: desc.to_string(),
+                                input_schema: t["inputSchema"].clone(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let system_prompt = build_system_prompt(context);
+    let mut tool_events = Vec::new();
+    let mut ui_actions = Vec::new();
+
+    // OpenAI-compatible tool-calling loop (OpenRouter, OpenAI, LM Studio, Ollama)
+    let mut oai_msgs: Vec<Value> = vec![json!({ "role": "system", "content": system_prompt })];
+    for m in messages {
+        if m.role == "user" || m.role == "assistant" {
+            oai_msgs.push(json!({ "role": m.role, "content": m.content }));
+        }
+    }
+    let oai_tools: Vec<Value> = tools
+        .iter()
+        .map(|t| {
+            json!({
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.input_schema,
+                }
+            })
+        })
+        .collect();
+
+    for _step in 0..6 {
+        let mut body = json!({
+            "model": model,
+            "temperature": 0.25,
+            "messages": oai_msgs,
+        });
+        if !oai_tools.is_empty() {
+            body["tools"] = json!(oai_tools);
+        }
+
+        let mut req = client
+            .post(format!("{base_url}/chat/completions"))
+            .header("content-type", "application/json");
+        if let Some(key) = api_key {
+            req = req.header("Authorization", format!("Bearer {key}"));
+        }
+        if provider == AiProvider::OpenRouter {
+            req = req
+                .header("HTTP-Referer", "https://zircon.local")
+                .header("X-Title", "Zircon");
+        }
+
+        let resp = req
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("{} request failed: {e}", provider.as_str()))?;
+        let status = resp.status();
+        let val: Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Invalid {} JSON: {e}", provider.as_str()))?;
+        if !status.is_success() {
+            return Err(format!("{} error ({status}): {val}", provider.as_str()));
+        }
+
+        let msg = &val["choices"][0]["message"];
+        let tool_calls = msg["tool_calls"].as_array().cloned().unwrap_or_default();
+        if tool_calls.is_empty() {
+            let reply = msg["content"].as_str().unwrap_or("").to_string();
+            return Ok(ZirkyChatResponse {
+                reply,
+                tool_events,
+                ui_actions,
+            });
+        }
+
+        oai_msgs.push(msg.clone());
+        for tc in tool_calls {
+            let id = tc["id"].as_str().unwrap_or_default().to_string();
+            let name = tc["function"]["name"].as_str().unwrap_or_default().to_string();
+            let args_str = tc["function"]["arguments"].as_str().unwrap_or("{}");
+            let args: Value = serde_json::from_str(args_str).unwrap_or_else(|_| json!({}));
+
+            let (ok, output) =
+                execute_any_tool(&client, &name, args, &mut exec_local, &server_mcp, &mut ui_actions).await;
+            tool_events.push(ZirkyToolEvent {
+                tool: name,
+                success: ok,
+                summary: summarize_value(&output),
+            });
+            oai_msgs.push(json!({
+                "role": "tool",
+                "tool_call_id": id,
+                "content": serde_json::to_string(&output).unwrap_or_default(),
+            }));
+        }
+    }
+
+    Ok(ZirkyChatResponse {
+        reply: "Reached maximum tool steps for this turn.".to_string(),
+        tool_events,
+        ui_actions,
+    })
+}
+
+async fn execute_any_tool(
+    client: &reqwest::Client,
+    name: &str,
+    args: Value,
+    exec_local: &mut LocalToolExecutor<'_>,
+    server_mcp: &Option<(String, String)>,
+    ui_actions: &mut Vec<ZirkyUiAction>,
+) -> (bool, Value) {
+    if let Some((ok, val, maybe_ui)) = exec_local(name.to_string(), args.clone()).await {
+        if let Some(act) = maybe_ui {
+            ui_actions.push(act);
+        }
+        return (ok, val);
+    }
+    if let Some((srv_url, srv_tok)) = server_mcp {
+        let resp = client
+            .post(format!("{srv_url}/api/mcp"))
+            .header("Authorization", format!("Bearer {srv_tok}"))
+            .json(&json!({ "name": name, "arguments": args }))
+            .send()
+            .await;
+        match resp {
+            Ok(r) => match r.json::<Value>().await {
+                Ok(v) => {
+                    let ok = v["success"].as_bool().unwrap_or(false);
+                    if ok {
+                        return (true, v["content"].clone());
+                    }
+                    return (false, json!({ "error": v["error"].as_str().unwrap_or("MCP error") }));
+                }
+                Err(e) => return (false, json!({ "error": format!("Invalid MCP JSON: {e}") })),
+            },
+            Err(e) => return (false, json!({ "error": format!("MCP call failed: {e}") })),
+        }
+    }
+    (
+        false,
+        json!({ "error": format!("Tool '{name}' requires an active server connection") }),
+    )
+}
+
+fn build_system_prompt(context: &ZirkyChatContext) -> String {
+    let mut parts = vec![
+        "You are Zirky, the built-in AI assistant and SRE inside Zircon (Minecraft Launcher & Server Manager).".to_string(),
+        "Be concise, friendly, and action-oriented. Use your tools whenever the user asks you to inspect, diagnose, edit configs/files, manage mods/players, or change launcher themes/settings.".to_string(),
+        "Before destructive actions (like deleting files or wiping data), confirm with the user unless they explicitly asked you to do it now.".to_string(),
+    ];
+    if let Some(app) = &context.app {
+        parts.push(format!("Current app: {app}."));
+    }
+    if let Some(view) = &context.active_view {
+        parts.push(format!("Active view/tab: {view}."));
+    }
+    if let (Some(id), Some(name)) = (&context.instance_id, &context.instance_name) {
+        parts.push(format!("Active server instance: '{name}' (instance_id: '{id}')."));
+    } else if let Some(id) = &context.instance_id {
+        parts.push(format!("Active server instance_id: '{id}'."));
+    }
+    parts.join(" ")
+}
+
+fn summarize_value(v: &Value) -> String {
+    let s = serde_json::to_string(v).unwrap_or_default();
+    if s.len() > 140 {
+        format!("{}...", &s[..140])
+    } else {
+        s
+    }
+}
