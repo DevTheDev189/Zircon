@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { ZButton, ZCard, ZInput } from '@zircon/ui';
+import { onMounted, ref } from 'vue';
+import { ZBadge, ZButton, ZCard, ZInput } from '@zircon/ui';
 import { useApi } from '../composables/useApi';
 
 const emit = defineEmits<{
   (e: 'logged-in'): void;
 }>();
 
-const { login } = useApi();
+const { login, setToken, loadAuthMe } = useApi();
 
 const username = ref('admin');
 const password = ref('');
@@ -15,6 +15,61 @@ const totpCode = ref('');
 const showTotp = ref(false);
 const loading = ref(false);
 const error = ref('');
+
+// Invite acceptance mode (?invite=<token>)
+const inviteToken = ref('');
+const inviteRole = ref('');
+const inviteError = ref('');
+const inviteUsername = ref('');
+const invitePassword = ref('');
+
+onMounted(async () => {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const tok = params.get('invite')?.trim();
+  if (!tok) return;
+  inviteToken.value = tok;
+  try {
+    const res = await fetch(`/api/auth/invite/${encodeURIComponent(tok)}`);
+    if (!res.ok) {
+      inviteError.value = (await res.text()) || 'Invalid or expired invite link.';
+      return;
+    }
+    const data = (await res.json()) as { role?: string };
+    inviteRole.value = data.role || 'operator';
+  } catch {
+    inviteError.value = 'Could not verify invite link.';
+  }
+});
+
+async function handleAcceptInvite() {
+  error.value = '';
+  loading.value = true;
+  try {
+    const res = await fetch(`/api/auth/invite/${encodeURIComponent(inviteToken.value)}/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: inviteUsername.value.trim(),
+        password: invitePassword.value,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error((await res.text()) || 'Failed to accept invite');
+    }
+    const data = (await res.json()) as { token: string };
+    setToken(data.token);
+    await loadAuthMe();
+    const url = new URL(window.location.href);
+    url.searchParams.delete('invite');
+    window.history.replaceState({}, '', url.toString());
+    emit('logged-in');
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    loading.value = false;
+  }
+}
 
 const isHttpInsecure =
   typeof window !== 'undefined' &&
@@ -64,7 +119,41 @@ async function handleSubmit() {
         <strong class="font-bold">Unencrypted HTTP connection:</strong> Consider accessing this panel over HTTPS or localhost.
       </div>
 
-      <form class="flex flex-col gap-4" @submit.prevent="handleSubmit">
+      <!-- INVITE ACCEPTANCE -->
+      <div v-if="inviteToken" class="flex flex-col gap-4">
+        <div v-if="inviteError" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
+          {{ inviteError }}
+        </div>
+        <form v-else class="flex flex-col gap-4" @submit.prevent="handleAcceptInvite">
+          <div class="rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] px-3.5 py-2.5 text-xs text-slate-200 flex items-center justify-between">
+            <span>You've been invited to join Zircon Server</span>
+            <ZBadge tone="accent" class="uppercase">{{ inviteRole }}</ZBadge>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold text-slate-300" for="invite-username">Choose Username</label>
+            <ZInput id="invite-username" v-model="inviteUsername" placeholder="3-32 characters" required />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold text-slate-300" for="invite-password">Choose Password</label>
+            <ZInput id="invite-password" v-model="invitePassword" type="password" placeholder="At least 8 characters" required />
+          </div>
+          <div v-if="error" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
+            {{ error }}
+          </div>
+          <ZButton type="submit" variant="primary" size="lg" :loading="loading" class="w-full z-btn-accent">
+            Create Account & Sign In
+          </ZButton>
+        </form>
+        <button
+          type="button"
+          class="self-center text-xs text-slate-400 hover:text-white"
+          @click="inviteToken = ''; error = ''"
+        >
+          Already have an account? Sign in instead
+        </button>
+      </div>
+
+      <form v-else class="flex flex-col gap-4" @submit.prevent="handleSubmit">
         <div class="flex flex-col gap-1.5">
           <label class="text-xs font-semibold text-slate-300" for="login-username">Username</label>
           <ZInput

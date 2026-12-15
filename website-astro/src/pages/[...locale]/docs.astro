@@ -1,0 +1,56 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getLocaleStaticPaths, loadLocaleDict, pageHref, resolveLocale } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="docs"
+  dict={dict}
+  title="Guides & Documentation — Zircon"
+  description="Setup guides for Zircon Launcher, self-hosting Zircon Server Manager, custom domains, and 2FA/multi-user access."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container max-w-4xl flex flex-col gap-6">
+      <div class="text-center mb-4">
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-white">Guides &amp; Documentation</h1>
+        <p class="text-sm sm:text-base text-slate-400 mt-2">Quick-start guides for players and self-hosters.</p>
+      </div>
+
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <h2 class="text-lg font-extrabold text-white">1. Joining a Server with Zircon Launcher</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Install Zircon Launcher, sign in with Microsoft OAuth, paste your friend's server URL or share code, and hit <strong>PLAY</strong>. Required mods and the matching Java runtime install automatically.
+        </p>
+      </div>
+
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <h2 class="text-lg font-extrabold text-white">2. Hosting Multiple Worlds on Port 25565</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Forward TCP port <code class="text-slate-200">25565</code> to your host, point your domain(s) (e.g. <code class="text-slate-200">mc.yourdomain.net</code>) via DNS A/AAAA records, and configure each instance's <strong>Public Address / Domain</strong> (with an optional path slug) in Server Settings.
+        </p>
+      </div>
+
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <h2 class="text-lg font-extrabold text-white">3. Inviting Co-Admins &amp; Enabling 2FA</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Open <strong>App Settings → Users &amp; Invites</strong> as an Owner to generate expiring single-use invite links scoped by role and server instance, and enable TOTP authenticator 2FA under <strong>User Profile</strong>.
+        </p>
+      </div>
+
+      <div class="flex justify-center pt-4">
+        <a href={pageHref(locale, 'downloads')} class="px-5 py-3 rounded-xl text-sm font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)]">
+          Go to Downloads
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

@@ -59,7 +59,7 @@ impl MinecraftRunner {
         server_ip: &str,
         server_port: i32,
         output: Option<Arc<dyn Fn(String) + Send + Sync>>,
-    ) -> Result<Child, LauncherError> {
+    ) -> Result<crate::launch::sandbox::GameChild, LauncherError> {
         self.launch_with_options(
             data,
             session,
@@ -84,7 +84,7 @@ impl MinecraftRunner {
         server_port: i32,
         display: Option<LaunchDisplayOptions>,
         output: Option<Arc<dyn Fn(String) + Send + Sync>>,
-    ) -> Result<Child, LauncherError> {
+    ) -> Result<crate::launch::sandbox::GameChild, LauncherError> {
         std::fs::create_dir_all(game_dir)?;
         validate_mods_dir(game_dir, false)?;
         let command = Self::build_launch_command_with_display(
@@ -125,7 +125,7 @@ impl MinecraftRunner {
         java_args: &str,
         game_dir: &Path,
         output: Option<Arc<dyn Fn(String) + Send + Sync>>,
-    ) -> Result<Child, LauncherError> {
+    ) -> Result<crate::launch::sandbox::GameChild, LauncherError> {
         self.launch_offline_with_options(data, username, None, java_args, game_dir, None, output)
             .await
     }
@@ -140,7 +140,7 @@ impl MinecraftRunner {
         game_dir: &Path,
         display: Option<LaunchDisplayOptions>,
         output: Option<Arc<dyn Fn(String) + Send + Sync>>,
-    ) -> Result<Child, LauncherError> {
+    ) -> Result<crate::launch::sandbox::GameChild, LauncherError> {
         std::fs::create_dir_all(game_dir)?;
         validate_mods_dir(game_dir, true)?;
         let player = if username.trim().is_empty() {
@@ -833,11 +833,14 @@ fn spawn_game(
     command: &[String],
     game_dir: &Path,
     output: Option<Arc<dyn Fn(String) + Send + Sync>>,
-) -> Result<Child, LauncherError> {
+) -> Result<crate::launch::sandbox::GameChild, LauncherError> {
+    let settings = crate::settings::load_settings();
     if let Some(exe_str) = command.first() {
         let exe_path = Path::new(exe_str);
-        let settings = crate::settings::load_settings();
         let _ = crate::launch::gpu::apply_gpu_preference(exe_path, settings.gpu_preference);
+    }
+    if settings.sandbox_mode {
+        return crate::launch::sandbox::spawn_sandboxed_game(command, game_dir, output);
     }
     let mut cmd = Command::new(&command[0]);
     configure_platform_flags(&mut cmd);
@@ -871,7 +874,7 @@ fn spawn_game(
             pump_stream(stderr, cb).await;
         });
     }
-    Ok(child)
+    Ok(crate::launch::sandbox::GameChild::Tokio(child))
 }
 
 /// Reads every line from a child-process stream into the output callback,

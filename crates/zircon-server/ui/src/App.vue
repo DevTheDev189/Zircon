@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { ZAmbientCanvas, ZBadge, ZButton, ZDrawer, ZirkyChatWidget, type ZirkyWidgetResult } from '@zircon/ui';
+import { ZAmbientCanvas, ZBadge, ZButton, ZDiscordPill, ZDrawer, ZirkyAvatar, ZirkyChatWidget, type ZirkyWidgetResult } from '@zircon/ui';
 import type { CrashAnalysis, ServerInstance, SystemStats, TabId } from './types';
 import { useApi } from './composables/useApi';
 import { useConsole } from './composables/useConsole';
@@ -10,6 +10,7 @@ import {
   isFallingAsleep,
   isShuttingDown,
   isStopping,
+  resolveInstanceConnectionUrl,
 } from './composables/useFormatters';
 import { showAlert } from './composables/useAlerts';
 
@@ -41,8 +42,62 @@ const actionLoading = ref<Record<string, string | boolean>>({});
 const mobileDrawerOpen = ref(false);
 const showCreateModal = ref(false);
 const showAppSettingsModal = ref(false);
-const appSettingsInitialTab = ref<'account' | 'appearance' | 'system' | 'zirky'>('account');
-const zirkyFocusSection = ref<'provider' | 'disable' | null>(null);
+const appSettingsInitialTab = ref<'account' | 'appearance' | 'system' | 'zirky' | 'users'>('account');
+const zirkyFocusSection = ref<'provider' | 'disable' | 'update' | null>(null);
+
+const updateAvailable = ref(false);
+const updateVersion = ref('');
+const updateBannerDismissed = ref(false);
+const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let updateCheckTimer: number | null = null;
+
+async function checkServerUpdate(force = false) {
+  if (!authenticated.value) return;
+  try {
+    const lastStr = localStorage.getItem('zircon.lastUpdateCheckAt');
+    const lastMs = lastStr ? Number(lastStr) : 0;
+    if (!force && lastMs && Date.now() - lastMs < UPDATE_CHECK_INTERVAL_MS) {
+      return;
+    }
+    const res = await api<{
+      currentVersion?: string;
+      updateAvailable?: boolean;
+      manifest?: { version?: string } | null;
+    }>('/api/system/update/check');
+    localStorage.setItem('zircon.lastUpdateCheckAt', String(Date.now()));
+    if (res.updateAvailable && res.manifest?.version) {
+      updateAvailable.value = true;
+      updateVersion.value = res.manifest.version;
+      const dismissedVer = localStorage.getItem('zircon.dismissedUpdateVer');
+      if (dismissedVer === res.manifest.version) {
+        updateBannerDismissed.value = true;
+      }
+    }
+  } catch {
+    /* ignore background check failures */
+  }
+}
+
+function dismissUpdateBanner() {
+  updateBannerDismissed.value = true;
+  if (updateVersion.value) {
+    try {
+      localStorage.setItem('zircon.dismissedUpdateVer', updateVersion.value);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function openUpdateSettings() {
+  appSettingsInitialTab.value = 'system';
+  zirkyFocusSection.value = 'update';
+  showAppSettingsModal.value = true;
+}
+
+function toggleMobileZirky() {
+  window.dispatchEvent(new Event('zircon:zirky-toggle'));
+}
 
 function readZirkyPrefs(): { enabled: boolean; configured: boolean } {
   try {
@@ -118,8 +173,17 @@ const diskPct = computed(() =>
 );
 const appVersion = computed(() => (systemStats.value as { version?: string }).version || '0.9.7');
 
+function isInstanceSleeping(inst: ServerInstance): boolean {
+  return (
+    !inst.running &&
+    !inst.booting &&
+    !inst.stopping &&
+    Boolean(inst.wakeable || inst.lastShutdownReason === 'idle_shutdown')
+  );
+}
+
 function instanceStatusLabel(inst: ServerInstance): string {
-  if (isFallingAsleep(inst, activeTab.value, selectedInstance.value?.id)) return 'sleeping';
+  if (isFallingAsleep(inst, activeTab.value, selectedInstance.value?.id) || isInstanceSleeping(inst)) return 'sleeping';
   if (isShuttingDown(inst, actionLoading.value, activeTab.value, selectedInstance.value?.id)) return 'stopping';
   if (inst.booting || actionLoading.value[inst.id] === 'starting') return 'booting';
   if (inst.running) return 'online';
@@ -127,6 +191,7 @@ function instanceStatusLabel(inst: ServerInstance): string {
 }
 
 function instanceStatusTone(inst: ServerInstance): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (isInstanceSleeping(inst)) return 'warning';
   if (isStopping(inst, actionLoading.value, activeTab.value, selectedInstance.value?.id)) return 'warning';
   if (inst.booting || actionLoading.value[inst.id] === 'starting') return 'warning';
   if (inst.running) return 'success';
@@ -212,9 +277,13 @@ async function handleZirkyServerChat(
 }
 
 function instanceConnectionUrl(inst: ServerInstance): string {
-  const host = (inst.publicAddress || '').trim() || (typeof window !== 'undefined' ? window.location.host : 'localhost');
-  const tag = (inst.slug || inst.subdomain || inst.id).trim();
-  return `${host}/${tag}`;
+  return resolveInstanceConnectionUrl(
+    inst.publicAddress,
+    inst.slug || inst.subdomain || '',
+    systemStats.value.wanIp,
+    systemStats.value.publicPort,
+    typeof window !== 'undefined' ? window.location.host : 'localhost'
+  );
 }
 
 async function copyConnectionUrl(inst: ServerInstance) {
@@ -232,7 +301,9 @@ async function copyConnectionUrl(inst: ServerInstance) {
 async function loadInstances() {
   try {
     const data = await api<{ instances?: ServerInstance[] } | ServerInstance[]>('/api/instances');
-    const list = Array.isArray(data) ? data : data.instances || [];
+    const rawList = Array.isArray(data) ? data : data.instances || [];
+    const allowed = currentUser.value.role !== 'owner' ? currentUser.value.allowedInstances : null;
+    const list = allowed ? rawList.filter((i) => allowed.includes(i.id)) : rawList;
     instances.value = list;
     if (list.length && (!selectedInstanceId.value || !list.some((i) => i.id === selectedInstanceId.value))) {
       selectedInstanceId.value = list[0].id;
@@ -253,15 +324,25 @@ async function loadStats() {
 }
 
 async function fetchCrashAnalysis(instanceId = selectedInstance.value?.id) {
-  if (!instanceId) return;
+  if (!instanceId) {
+    crashAnalysis.value = null;
+    return;
+  }
+  const inst = instances.value.find((i) => i.id === instanceId);
+  if (inst?.running || inst?.booting) {
+    crashAnalysis.value = null;
+    return;
+  }
   try {
-    crashAnalysis.value = await api<CrashAnalysis | null>(`/api/instances/${instanceId}/crash-analysis`);
+    const res = await api<CrashAnalysis | null>(`/api/instances/${instanceId}/crash-analysis`);
+    crashAnalysis.value = res && res.isCrash ? res : null;
   } catch {
     crashAnalysis.value = null;
   }
 }
 
 async function startInstance(inst: ServerInstance) {
+  crashAnalysis.value = null;
   actionLoading.value[inst.id] = 'starting';
   try {
     await api(`/api/instances/${inst.id}/start`, { method: 'POST' });
@@ -350,19 +431,41 @@ function stopPolling() {
     clearInterval(idleTicker);
     idleTicker = null;
   }
+  if (updateCheckTimer !== null) {
+    clearInterval(updateCheckTimer);
+    updateCheckTimer = null;
+  }
 }
 
+let loginBootstrapped = false;
+
 async function handleLoggedIn() {
+  loginBootstrapped = true;
   await loadInstances();
   await loadStats();
   startPolling();
+  void checkServerUpdate(false);
+  if (updateCheckTimer === null) {
+    updateCheckTimer = window.setInterval(() => {
+      void checkServerUpdate(true);
+    }, UPDATE_CHECK_INTERVAL_MS);
+  }
 }
 
 async function handleLogout() {
+  loginBootstrapped = false;
   stopPolling();
   disconnectConsole();
   await logout();
 }
+
+watch(authenticated, (isAuth) => {
+  if (isAuth && !loginBootstrapped) {
+    void handleLoggedIn();
+  } else if (!isAuth) {
+    loginBootstrapped = false;
+  }
+});
 
 watch(activeTab, (tab) => {
   if (tab === 'console') {
@@ -391,7 +494,7 @@ onMounted(async () => {
     void fetchCrashAnalysis();
   });
   const ok = await restoreSession();
-  if (ok) {
+  if (ok && !loginBootstrapped) {
     await handleLoggedIn();
   }
 });
@@ -430,6 +533,7 @@ onUnmounted(() => {
       :open="showAppSettingsModal"
       :initial-tab="appSettingsInitialTab"
       :focus-section="zirkyFocusSection"
+      :instances="instances"
       @close="showAppSettingsModal = false; zirkyFocusSection = null; refreshAdminAvatar(); syncZirkyPrefs()"
       @zirky-updated="syncZirkyPrefs"
     />
@@ -529,26 +633,41 @@ onUnmounted(() => {
               Idle sleep in {{ formatIdleTime(inst.idleRemainingSeconds) }}
             </div>
 
-            <div @click.stop>
+            <div class="flex items-center gap-1.5" @click.stop>
               <ZButton
-                v-if="!inst.running && !inst.booting"
+                v-if="(!inst.running && !inst.booting) || inst.crashed || (selectedInstance?.id === inst.id && Boolean(crashAnalysis?.isCrash))"
                 variant="primary"
                 size="sm"
-                class="w-full z-btn-accent"
+                class="flex-1 z-btn-accent"
                 :loading="actionLoading[inst.id] === 'starting'"
                 @click="startInstance(inst)"
               >
-                {{ inst.idleShutdownEnabled ? 'Wake / Start Server' : 'Start Server' }}
+                {{ isInstanceSleeping(inst) ? 'Wake' : 'Start' }}
               </ZButton>
               <ZButton
                 v-else
                 variant="danger"
                 size="sm"
-                class="w-full"
+                class="flex-1"
                 :loading="actionLoading[inst.id] === 'stopping'"
                 @click="stopInstance(inst)"
               >
                 Stop Server
+              </ZButton>
+              <ZButton
+                variant="ghost"
+                size="sm"
+                class="px-2.5 shrink-0"
+                title="Restart Server"
+                aria-label="Restart Server"
+                :disabled="!inst.running || actionLoading[inst.id] === 'starting' || actionLoading[inst.id] === 'stopping'"
+                :loading="inst.running && actionLoading[inst.id] === 'starting'"
+                @click="restartInstance(inst)"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
               </ZButton>
             </div>
           </div>
@@ -671,13 +790,14 @@ onUnmounted(() => {
             </nav>
           </div>
 
-          <!-- Active Instance Context & Quick Power -->
-          <div v-if="selectedInstance" class="flex items-center gap-2 shrink-0">
-            <span v-if="selectedInstance.slug || selectedInstance.subdomain" class="hidden lg:inline text-xs font-mono text-slate-400">
+          <!-- Active Instance Context, Quick Power & Mobile Zirky -->
+          <div class="flex items-center gap-2 shrink-0">
+            <ZDiscordPill />
+            <span v-if="selectedInstance && (selectedInstance.slug || selectedInstance.subdomain)" class="hidden lg:inline text-xs font-mono text-slate-400">
               /{{ selectedInstance.slug || selectedInstance.subdomain }}
             </span>
             <ZButton
-              v-if="selectedInstance.running"
+              v-if="selectedInstance?.running"
               variant="ghost"
               size="sm"
               :loading="actionLoading[selectedInstance.id] === 'starting'"
@@ -685,8 +805,34 @@ onUnmounted(() => {
             >
               Restart
             </ZButton>
+            <button
+              v-if="zirkyEnabled"
+              type="button"
+              class="md:hidden min-h-[40px] px-2.5 rounded-xl bg-white/5 border border-[var(--color-accent-border)] flex items-center gap-1.5"
+              title="Toggle Zirky AI"
+              @click="toggleMobileZirky"
+            >
+              <ZirkyAvatar :state="crashAnalysis || selectedInstance?.crashed ? 'alert' : 'idle'" :size="28" />
+            </button>
           </div>
         </header>
+
+        <!-- 24h Update Available Notification Banner -->
+        <div
+          v-if="updateAvailable && !updateBannerDismissed"
+          class="mx-4 mt-3 px-4 py-2.5 rounded-xl border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] flex flex-wrap items-center justify-between gap-3"
+        >
+          <div class="text-xs text-slate-200">
+            <strong class="text-white">Zircon Server v{{ updateVersion }}</strong>
+            is available (running v{{ appVersion }}).
+          </div>
+          <div class="flex items-center gap-2">
+            <ZButton variant="primary" size="sm" class="z-btn-accent" @click="openUpdateSettings">
+              Update in Settings
+            </ZButton>
+            <ZButton variant="ghost" size="sm" @click="dismissUpdateBanner">Dismiss</ZButton>
+          </div>
+        </div>
 
         <!-- Scrollable Content Pane -->
         <main class="flex-1 overflow-y-auto p-4 sm:p-5 pb-24 md:pb-5">
@@ -741,6 +887,7 @@ onUnmounted(() => {
       v-if="authenticated"
       :enabled="zirkyEnabled"
       :configured="zirkyConfigured"
+      :hide-mobile-fab="true"
       :context-label="selectedInstance ? `${selectedInstance.name} · ${activeTab}` : 'Server Manager'"
       :has-alert="Boolean(crashAnalysis || selectedInstance?.crashed)"
       :quick-prompts="[

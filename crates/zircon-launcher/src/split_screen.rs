@@ -81,7 +81,7 @@ pub struct CouchCoopSession {
     pub instance_id: String,
     pub layout: SplitScreenLayout,
     pub pids: Vec<u32>,
-    pub children: Vec<tokio::process::Child>,
+    pub children: Vec<crate::launch::sandbox::GameChild>,
 }
 
 /// Computes (x, y, width, height) rectangles for each viewport according to the chosen layout

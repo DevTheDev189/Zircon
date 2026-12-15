@@ -55,6 +55,7 @@ impl DockerDriver {
         match java_version {
             8 => "zircon/runtime:java8-temurin",
             17 => "zircon/runtime:java17-temurin",
+            25 => "zircon/runtime:java25-temurin",
             _ => "zircon/runtime:java21-temurin",
         }
     }

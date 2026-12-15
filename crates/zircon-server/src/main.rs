@@ -36,9 +36,19 @@ use zircon_server::web::router;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    for i in 1..args.len() {
+        if args[i] == "--work-dir" {
+            if let Some(dir) = args.get(i + 1) {
+                let _ = std::env::set_current_dir(dir);
+            }
+        } else if let Some(dir) = args[i].strip_prefix("--work-dir=") {
+            let _ = std::env::set_current_dir(dir);
+        }
+    }
+
     dotenvy::dotenv().ok();
 
-    let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--install-startup" || a == "--enable-startup") {
         match autostart::enable_autostart() {
             Ok(()) => println!("Successfully enabled Zircon Server on Windows startup."),
@@ -92,6 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Admin auth: creates users.json + a random initial admin password on first
     // run (printed to stdout) and the JWT signing secret.
     let auth = Arc::new(AuthService::initialize(&config.data_dir)?);
+    let invites = Arc::new(zircon_server::auth::invites::InviteRegistry::initialize(&config.data_dir)?);
     jwt::initialize(&config.data_dir)?;
 
     let console = Arc::new(ConsoleStreamHandler::new());
@@ -187,6 +198,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         config: config.clone(),
         auth,
+        invites,
         instances: instances.clone(),
         console: console.clone(),
         process_manager,

@@ -748,7 +748,34 @@ async fn download(url: &str, target: &Path) -> Result<(), InstallError> {
 // helpers
 // --------------------------------------------------------------------------
 
-/// Resolves the java executable matching `target_major` (e.g. 8, 17, 21).
+/// Resolves an installed Java executable matching `target_major` exactly,
+/// without falling back to a mismatched newest JDK or system `PATH`.
+pub fn find_exact_java_bin(target_major: u8) -> Option<String> {
+    let exe = if is_windows() { "java.exe" } else { "java" };
+    if let Some(candidate) = java_home_bin("MC_MANAGER_JAVA_HOME", exe) {
+        return Some(candidate);
+    }
+    if let Some(candidate) = find_exact_jdk_in(target_major, exe, &default_jdk_roots()) {
+        return Some(candidate);
+    }
+    for sub in ["server-data/runtimes", "runtimes"] {
+        let candidate_dir = Path::new(sub).join(format!("jdk-{target_major}"));
+        if let Some(cand) = find_java_exe_in_tree(&candidate_dir, exe) {
+            return Some(cand.to_string_lossy().into_owned());
+        }
+    }
+    if let Some(candidate) = java_home_bin("JAVA_HOME", exe) {
+        if let Ok(home) = std::env::var("JAVA_HOME") {
+            let (major, _) = jdk_version_from_dir(&home);
+            if major == target_major as i64 {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Resolves the java executable matching `target_major` (e.g. 8, 17, 21, 25).
 ///
 /// Preference order:
 /// 1. `MC_MANAGER_JAVA_HOME` — explicit override for this wrapper
@@ -758,31 +785,11 @@ async fn download(url: &str, target: &Path) -> Result<(), InstallError> {
 /// 5. `$JAVA_HOME` if its version matches `target_major`
 /// 6. Fallback to newest installed JDK or `java` verified on PATH
 pub fn java_bin_for_version(target_major: u8) -> String {
+    if let Some(exact) = find_exact_java_bin(target_major) {
+        return exact;
+    }
     let exe = if is_windows() { "java.exe" } else { "java" };
-    if let Some(candidate) = java_home_bin("MC_MANAGER_JAVA_HOME", exe) {
-        return candidate;
-    }
-    // 2. Scan standard JDK install locations for the exact required major version
-    if let Some(candidate) = find_exact_jdk_in(target_major, exe, &default_jdk_roots()) {
-        return candidate;
-    }
-    // 3. Scan local server runtimes directory
-    for sub in ["server-data/runtimes", "runtimes"] {
-        let candidate_dir = Path::new(sub).join(format!("jdk-{target_major}"));
-        if let Some(cand) = find_java_exe_in_tree(&candidate_dir, exe) {
-            return cand.to_string_lossy().into_owned();
-        }
-    }
-    // 4. Check JAVA_HOME only if it matches target_major
-    if let Some(candidate) = java_home_bin("JAVA_HOME", exe) {
-        if let Ok(home) = std::env::var("JAVA_HOME") {
-            let (major, _) = jdk_version_from_dir(&home);
-            if major == target_major as i64 {
-                return candidate;
-            }
-        }
-    }
-    // 5. Fallbacks: newest installed JDK or system PATH if verified
+    // Fallbacks: newest installed JDK or system PATH if verified
     if let Some(candidate) = find_newest_jdk(exe) {
         return candidate;
     }
@@ -919,16 +926,9 @@ pub async fn ensure_java_installed(target_major: u8) -> Result<String, InstallEr
         }
     }
 
-    let existing = java_bin_for_version(target_major);
-    let exe = if is_windows() { "java.exe" } else { "java" };
-
-    // If an existing valid binary was resolved, return it!
-    if existing != exe && Path::new(&existing).is_file() {
-        return Ok(existing);
-    }
-    if let Some(p) = find_on_path(exe) {
-        if p.is_file() {
-            return Ok(p.to_string_lossy().into_owned());
+    if let Some(exact) = find_exact_java_bin(target_major) {
+        if Path::new(&exact).is_file() {
+            return Ok(exact);
         }
     }
 

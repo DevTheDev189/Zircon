@@ -263,14 +263,24 @@ def main():
     # 4. Deploy Website to Cloudflare Pages (Production branch 'main')
     if token and account_id:
         print("\n[4/4] Deploying website to Cloudflare Pages (project 'zircon', branch 'main' -> Production)...")
-        website_dir = Path("website")
-        if website_dir.exists():
-            stamp_website_files(website_dir, version)
         env = os.environ.copy()
         env["CLOUDFLARE_API_TOKEN"] = token
         env["CLOUDFLARE_ACCOUNT_ID"] = account_id
+        env["ASTRO_TELEMETRY_DISABLED"] = "1"
+
+        astro_dir = Path("website-astro")
+        deploy_target = "website"
+        if astro_dir.exists():
+            print("  Building Astro static site in website-astro/...")
+            subprocess.run(["npm", "ci"], cwd=str(astro_dir), env=env, check=True)
+            subprocess.run(["npm", "run", "build"], cwd=str(astro_dir), env=env, check=True)
+            deploy_target = "website-astro/dist"
+
+        website_dir = Path(deploy_target)
+        if website_dir.exists():
+            stamp_website_files(website_dir, version)
         res = subprocess.run([
-            "npx", "--yes", "wrangler", "pages", "deploy", "website",
+            "npx", "--yes", "wrangler", "pages", "deploy", deploy_target,
             "--project-name", "zircon",
             "--branch", "main",
             "--commit-dirty=true"

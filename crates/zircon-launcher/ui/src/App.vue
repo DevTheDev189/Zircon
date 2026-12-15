@@ -229,6 +229,9 @@
       <main
         class="z-workspace-pane-right relative flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden"
       >
+        <div class="absolute top-3.5 right-5 z-30">
+          <ZDiscordPill />
+        </div>
 
         <!-- Non-intrusive Explorer Mode Welcome Banner -->
         <div
@@ -399,16 +402,16 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme } from './lib/theme';
 import { applyAccessibilitySettings } from './lib/accessibility';
 import { invoke } from '@tauri-apps/api/core';
-import { ZirkyChatWidget } from '@zircon/ui';
+import { ZDiscordPill, ZirkyChatWidget } from '@zircon/ui';
 import zirconTitle from './assets/zircon-title.svg';
 
-const zirkyEnabled = ref(true);
+const zirkyEnabled = ref(false);
 const zirkyConfigured = ref(false);
 
 async function refreshZirkyState() {
   try {
     const cfg = await invoke('zirky_get_config');
-    zirkyEnabled.value = cfg.enabled !== false;
+    zirkyEnabled.value = cfg.enabled === true;
     zirkyConfigured.value =
       cfg.provider === 'ollama' ||
       cfg.provider === 'lmstudio' ||

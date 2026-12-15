@@ -8,6 +8,7 @@ const props = withDefaults(
     max: number;
     step?: number;
     disabled?: boolean;
+    formatValue?: (value: number) => string;
   }>(),
   {
     step: 1,
@@ -34,28 +35,49 @@ function handleInput(e: Event) {
 </script>
 
 <template>
-  <div class="z-slider-wrap" :class="{ 'is-disabled': disabled }">
-    <div class="z-slider-rail">
-      <div class="z-slider-fill" :style="{ width: `${fillPercent}%` }"></div>
+  <div class="z-slider-row">
+    <div class="z-slider-wrap" :class="{ 'is-disabled': disabled }">
+      <div class="z-slider-rail">
+        <div class="z-slider-fill" :style="{ width: `${fillPercent}%` }"></div>
+      </div>
+      <div class="z-slider-thumb" :style="{ left: `${fillPercent}%` }"></div>
+      <input
+        type="range"
+        class="z-slider-native"
+        :min="min"
+        :max="max"
+        :step="step"
+        :value="modelValue"
+        :disabled="disabled"
+        @input="handleInput"
+      />
     </div>
-    <div class="z-slider-thumb" :style="{ left: `${fillPercent}%` }"></div>
-    <input
-      type="range"
-      class="z-slider-native"
-      :min="min"
-      :max="max"
-      :step="step"
-      :value="modelValue"
-      :disabled="disabled"
-      @input="handleInput"
-    />
+    <span v-if="formatValue" class="z-slider-value">{{ formatValue(modelValue) }}</span>
   </div>
 </template>
 
 <style scoped>
 /* Ported from DexPad GlassSlider.vue, wired to Zircon accent tokens */
+.z-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.z-slider-value {
+  flex-shrink: 0;
+  min-width: 3.25rem;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-bright, #5eead4);
+}
+
 .z-slider-wrap {
   position: relative;
+  flex: 1;
   width: 100%;
   height: 24px;
   display: flex;

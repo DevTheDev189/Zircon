@@ -29,6 +29,8 @@ export interface ServerInstance {
   idleRemainingSeconds?: number;
   idleShutdownEnabled?: boolean;
   idleShutdownMinutes?: number;
+  lastShutdownReason?: string | null;
+  wakeable?: boolean;
   autoStart?: boolean;
   ramAuto?: boolean;
   ramGB?: number;
@@ -67,6 +69,8 @@ export interface SystemStats {
   diskUsedBytes?: number;
   diskFreeBytes?: number;
   uptimeSeconds?: number;
+  wanIp?: string | null;
+  publicPort?: number;
   tps?: number | null;
   mspt?: number | null;
   pingLatencyMs?: number | null;
@@ -158,19 +162,45 @@ export interface ServerBranding {
   loading: boolean;
 }
 
-export interface CrashAnalysis {
-  summary?: string;
-  cause?: string;
-  recommendation?: string;
-  fixAction?: string;
-  fixLabel?: string;
-  offendingMod?: string;
-  sanitizedLog?: string;
-  timestamp?: string | number;
+export interface CrashRemediationAction {
+  actionType: string;
+  payload?: Record<string, unknown>;
 }
+
+export interface CrashAnalysis {
+  isCrash?: boolean;
+  category?: string;
+  title?: string;
+  plainEnglishSummary?: string;
+  technicalDetails?: string;
+  remediationActions?: CrashRemediationAction[];
+  logSnippet?: string;
+  summary?: string;
+}
+
+export type UserRole = 'owner' | 'operator' | 'moderator' | 'viewer';
 
 export interface UserProfile {
   username: string;
   icon?: string;
   totpEnabled?: boolean;
+  role?: UserRole;
+  allowedInstances?: string[] | null;
+  mustChangePassword?: boolean;
+}
+
+export interface ManagedUser extends UserProfile {
+  disabled?: boolean;
+  createdAt?: number;
+}
+
+export interface UserInvite {
+  token: string;
+  role: UserRole;
+  allowedInstances?: string[] | null;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  usedBy?: string | null;
+  usedAt?: number | null;
 }

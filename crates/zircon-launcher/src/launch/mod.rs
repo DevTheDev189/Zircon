@@ -12,6 +12,7 @@ pub mod options;
 pub mod profile;
 pub mod relay;
 pub mod runner;
+pub mod sandbox;
 pub mod servers_dat;
 pub mod system_ram;
 pub mod window_tracker;

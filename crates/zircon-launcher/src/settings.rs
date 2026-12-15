@@ -45,6 +45,9 @@ pub struct LauncherSettings {
     /// Developer mode: allow unverified custom mods in Join-by-Code P2P sessions with explicit approval.
     /// Never applies to dedicated servers.
     pub allow_unverified_p2p_mods: bool,
+    /// OS-level mod sandboxing (AppContainer on Windows, Seatbelt on macOS, Bubblewrap on Linux).
+    #[serde(default)]
+    pub sandbox_mode: bool,
     /// UI accent theme preset ("zircon-cyan", "amethyst-purple", "emerald-green", "redstone-crimson", "blaze-amber", "diamond-blue", "obsidian-slate", or "custom").
     pub theme: String,
     /// Custom accent hex code (e.g. "#47d2c9") when theme is "custom".
@@ -121,6 +124,7 @@ impl Default for LauncherSettings {
             window_height: 0,
             start_fullscreen: false,
             allow_unverified_p2p_mods: false,
+            sandbox_mode: false,
             theme: "zircon-cyan".to_string(),
             custom_accent: None,
             bg_theme: "deep-void".to_string(),
@@ -312,6 +316,7 @@ mod tests {
             window_height: 1080,
             start_fullscreen: true,
             allow_unverified_p2p_mods: false,
+            sandbox_mode: false,
             theme: "amethyst-purple".to_string(),
             custom_accent: Some("#a855f7".to_string()),
             bg_theme: "abyssal-navy".to_string(),

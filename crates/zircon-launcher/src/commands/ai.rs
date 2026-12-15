@@ -58,7 +58,7 @@ fn view_from_settings(settings: &LauncherSettings) -> ZirkyConfigView {
         .as_deref()
         .unwrap_or("");
     ZirkyConfigView {
-        enabled: settings.ai_enabled.unwrap_or(true),
+        enabled: settings.ai_enabled.unwrap_or(false),
         provider: settings
             .ai_provider
             .clone()

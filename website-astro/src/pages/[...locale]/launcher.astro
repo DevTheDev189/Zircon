@@ -1,0 +1,84 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ZIRCON_VERSION, getLocaleStaticPaths, imgHref, loadLocaleDict, pageHref, resolveLocale, t } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+
+const highlights = [
+  {
+    img: imgHref(locale, 'main_launcher.png'),
+    title: t(dict, 'launcher', 'zircon_launcher_oneclick_play_1', 'Zircon Launcher — One-Click Play'),
+    desc: t(dict, 'launcher', 'server_dashboardpick_any_server', '<b>Server Dashboard:</b> Pick any server, view player counts, and hit PLAY for instant mod synchronization.'),
+  },
+  {
+    img: imgHref(locale, 'migration_importer.png'),
+    title: t(dict, 'launcher', 'universal_migration_importer_1', 'Universal Migration Importer'),
+    desc: t(dict, 'launcher', 'universal_importer1click_import_from', '<b>Universal Importer:</b> 1-click import from CurseForge, Prism Launcher, Modrinth, and ATLauncher with zero data loss.'),
+  },
+  {
+    img: imgHref(locale, 'couch_coop_modal.png'),
+    title: t(dict, 'launcher', '4player_couch_coop_setup_1', '4-Player Couch Co-op Setup'),
+    desc: t(dict, 'launcher', 'couch_coopconnect_up_to', '<b>Couch Co-op:</b> Connect up to 4 gamepads for split-screen Java edition on your living room monitor or TV.'),
+  },
+  {
+    img: imgHref(locale, 'skin_selector_launcher.png'),
+    title: t(dict, 'launcher', 'saved_skin_selector_3d_1', 'Saved Skin Selector & 3D Preview'),
+    desc: t(dict, 'launcher', 'saved_skin_selectorselect_saved', '<b>Saved Skin Selector:</b> Select saved skins or upload custom PNGs with a rotating 3D viewport and Mojang cloud sync.'),
+  },
+  {
+    img: imgHref(locale, 'lan_nearby_friends.png'),
+    title: t(dict, 'launcher', 'lan_autodiscovery_nearby_friends_1', 'LAN Auto-Discovery & Nearby Friends'),
+    desc: t(dict, 'launcher', 'lan_autodiscoverydiscovers_nearby_zircon', '<b>LAN Auto-Discovery:</b> Discovers nearby Zircon games over local Wi-Fi with zero port forwarding, or join with 6-digit codes.'),
+  },
+  {
+    img: imgHref(locale, 'launch_2048.png'),
+    title: t(dict, 'launcher', '2048_while_you_wait_1', '2048 While You Wait & Discord Presence'),
+    desc: t(dict, 'launcher', '2048_discordplay_builtin_2048', '<b>2048 &amp; Discord:</b> Play built-in 2048 while huge modpacks initialize; live rich presence broadcasts your modpack and server to friends.'),
+  },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="launcher"
+  dict={dict}
+  title="Zircon Launcher — Automatic Mod Sync, 4-Player Co-op & Universal Migration"
+  description="Explore Zircon Launcher: instant Modrinth & CurseForge verification, 4-player split-screen couch co-op, 3D skin studio, and 1-click migration."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container flex flex-col gap-10">
+      <div class="text-center max-w-3xl mx-auto flex flex-col gap-4">
+        <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">
+          Zircon Launcher v{ZIRCON_VERSION} · {t(dict, 'launcher', 'zero_telemetry_100_free', 'Zero Telemetry · 100% Free & Open Source')}
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
+          Built for players who just want to <span class="hl">hit PLAY</span>
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Automatic modpack synchronization, 4-player gamepad split-screen, 3D skin previewing, and 1-click migration from CurseForge, Prism, and Modrinth.
+        </p>
+        <div class="flex flex-wrap justify-center gap-3 pt-2">
+          <a href={`${pageHref(locale, 'downloads')}#players`} class="px-5 py-3 rounded-xl text-sm font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)]">
+            {t(dict, 'index', 'get_launcher_1', 'Get Launcher')}
+          </a>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {highlights.map((item) => (
+          <div class="z-card rounded-2xl p-5 flex flex-col gap-3">
+            <img src={item.img} alt={item.title} class="rounded-xl border border-white/10 w-full" loading="lazy" />
+            <h2 class="text-lg font-extrabold text-white">{item.title}</h2>
+            <p class="text-sm text-slate-400 leading-relaxed" set:html={item.desc} />
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>

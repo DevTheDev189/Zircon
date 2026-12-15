@@ -641,3 +641,68 @@ use zircon_core::model::{SHUTDOWN_REASON_IDLE, SHUTDOWN_REASON_MANUAL};
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[tokio::test]
+    async fn test_root_domain_uniqueness_without_slug() {
+        let dir = temp_dir();
+        let console = Arc::new(ConsoleStreamHandler::new());
+        let manager = ServerInstanceManager::new(&dir, console).unwrap();
+
+        let inst1 = manager
+            .create_instance("Domain One", "1.20.1", "fabric", "0.15.11")
+            .unwrap();
+        let inst2 = manager
+            .create_instance("Domain Two", "1.20.1", "fabric", "0.15.11")
+            .unwrap();
+
+        // Distinct root domains without slugs should succeed
+        manager
+            .update_public_address(&inst1.id, Some("mc.example.net".to_string()))
+            .unwrap();
+        manager
+            .update_public_address(&inst2.id, Some("play.zirconmc.net".to_string()))
+            .unwrap();
+        manager.update_subdomain(&inst1.id, None).unwrap();
+        manager.update_subdomain(&inst2.id, None).unwrap();
+
+        assert_eq!(manager.find_by_hostname("mc.example.net").unwrap().id, inst1.id);
+        assert_eq!(manager.find_by_hostname("play.zirconmc.net").unwrap().id, inst2.id);
+
+        // Duplicate root domain without a slug must return Conflict
+        let dup = manager.update_public_address(&inst2.id, Some("MC.EXAMPLE.NET".to_string()));
+        assert!(matches!(dup, Err(InstanceError::Conflict(_))));
+
+        // Adding a slug allows sharing the same domain
+        manager
+            .update_subdomain(&inst2.id, Some("creative".to_string()))
+            .unwrap();
+        manager
+            .update_public_address(&inst2.id, Some("mc.example.net".to_string()))
+            .unwrap();
+        assert_eq!(manager.get_instance(&inst2.id).unwrap().slug, "creative");
+
+        // Clearing the slug while sharing the same domain must return Conflict
+        let clear_conflict = manager.update_subdomain(&inst2.id, None);
+        assert!(matches!(clear_conflict, Err(InstanceError::Conflict(_))));
+
+        // Clearing public_address on both without a slug must also return Conflict
+        manager
+            .update_public_address(&inst1.id, None)
+            .unwrap();
+        manager
+            .update_public_address(&inst2.id, None)
+            .unwrap();
+        let ip_conflict = manager.update_subdomain(&inst2.id, None);
+        assert!(matches!(ip_conflict, Err(InstanceError::Conflict(_))));
+
+        // Clearing subdomain on a unique domain clears both subdomain and slug
+        manager
+            .update_public_address(&inst2.id, Some("play.zirconmc.net".to_string()))
+            .unwrap();
+        manager.update_subdomain(&inst2.id, None).unwrap();
+        let inst2_cfg = manager.get_instance(&inst2.id).unwrap();
+        assert_eq!(inst2_cfg.subdomain, None);
+        assert_eq!(inst2_cfg.slug, "");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+

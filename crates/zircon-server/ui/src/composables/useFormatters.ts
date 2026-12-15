@@ -189,3 +189,41 @@ export function getMsptInfo(mspt?: number | null) {
   }
   return { label: `${mspt.toFixed(1)} ms`, text: 'text-rose-400', sub: 'Tick stuttering / lag (> 50ms)' };
 }
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase();
+  return (
+    !h ||
+    h === 'localhost' ||
+    h === '127.0.0.1' ||
+    h === '::1' ||
+    h === '[::1]' ||
+    h.startsWith('10.') ||
+    h.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)
+  );
+}
+
+export function resolveInstanceConnectionUrl(
+  publicAddress?: string | null,
+  slug?: string | null,
+  wanIp?: string | null,
+  publicPort?: number | null,
+  fallbackLabel = 'your-server-ip'
+): string {
+  const cleanAddr = (publicAddress || '').trim();
+  const port = publicPort && publicPort > 0 && publicPort !== 25565 ? `:${publicPort}` : '';
+  let host = cleanAddr;
+  if (!host) {
+    const winHost = typeof window !== 'undefined' ? window.location.hostname : '';
+    if (winHost && !isPrivateOrLoopbackHost(winHost)) {
+      host = `${winHost}${port}`;
+    } else if (wanIp && wanIp.trim()) {
+      host = `${wanIp.trim()}${port}`;
+    } else {
+      host = fallbackLabel;
+    }
+  }
+  const cleanSlug = (slug || '').trim();
+  return cleanSlug ? `${host}/${cleanSlug}` : host;
+}

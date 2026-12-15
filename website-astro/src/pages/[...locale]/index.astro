@@ -1,0 +1,266 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ZIRCON_VERSION, getLocaleStaticPaths, imgHref, loadLocaleDict, pageHref, resolveLocale, t } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+
+const showcaseTabs = [
+  { id: 'launcher', label: 'Launcher', title: 'Zircon Launcher — One-Click Join & Mod Sync', img: imgHref(locale, 'main_launcher.png') },
+  { id: 'migration', label: 'Universal Migration', title: 'Universal Migration — 1-Click Import from Any Launcher', img: imgHref(locale, 'migration_importer.png') },
+  { id: 'coop', label: '4-Player Co-op', title: '4-Player Split-Screen Couch Co-op with Gamepads', img: imgHref(locale, 'couch_coop_modal.png') },
+  { id: 'skin', label: '3D Skin Studio', title: 'Zircon 3D Skin Studio & Mojang Sync', img: imgHref(locale, 'skin_selector_launcher.png') },
+  { id: 'server', label: 'Server Engine', title: 'Zircon Server Manager — Single-Port 25565 Engine', img: imgHref(locale, 'hero_launcher.png') },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="index"
+  dict={dict}
+  title="Zircon — Modded Minecraft with friends, without the headache"
+  description="Zircon is a free, open-source launcher for modded Minecraft. Pick a server, hit PLAY, and the exact mods that server runs install themselves — verified against Modrinth & CurseForge on every launch."
+>
+  <!-- Hero -->
+  <section class="pt-14 pb-12 sm:pt-20 sm:pb-16">
+    <div class="z-container text-center flex flex-col items-center gap-6">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] text-xs font-bold text-[var(--color-accent-bright)]">
+        <span class="w-2 h-2 rounded-full bg-[var(--color-accent)] animate-pulse" />
+        <span>{t(dict, 'index', 'the_fastest_way_to', 'The fastest way to play modded Minecraft with friends')}</span>
+      </div>
+
+      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.08] max-w-4xl">
+        Modded Minecraft with friends,<br />
+        <span class="hl">{t(dict, 'index', 'without_the_headache', 'without the headache.')}</span>
+      </h1>
+
+      <p class="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed" set:html={t(
+        dict,
+        'index',
+        'zircon_eliminates_modpack_mismatches',
+        'Zircon eliminates modpack mismatches forever. Pick a server, hit <strong>PLAY</strong>, and every mod installs and verifies cryptographically in seconds. Plus: 1-click import from CurseForge & Prism, 4-player couch co-op, and LAN auto-discovery.'
+      )} />
+
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <a
+          href={`https://downloads.zirconmc.net/updates/launcher/Zircon_${ZIRCON_VERSION}_x64-setup.exe`}
+          class="px-6 py-3.5 rounded-2xl text-sm sm:text-base font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_28px_var(--color-accent-glow)] hover:brightness-110 transition-all"
+        >
+          {t(dict, 'index', 'download_for_windows_exe_1', 'Download for Windows (.exe)')}
+        </a>
+        <a
+          href="https://github.com/DevTheDev189/Zircon"
+          target="_blank"
+          rel="noopener"
+          class="px-6 py-3.5 rounded-2xl text-sm sm:text-base font-bold border border-white/15 bg-white/5 text-white hover:bg-white/10 transition-all"
+        >
+          Star on GitHub
+        </a>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+        <span>
+          Also on <a href={`${pageHref(locale, 'downloads')}#players`} class="text-[var(--color-accent-bright)] underline">macOS (.dmg)</a> &amp; <a href={`${pageHref(locale, 'downloads')}#players`} class="text-[var(--color-accent-bright)] underline">Linux (.AppImage)</a>
+        </span>
+        <span class="hidden sm:inline">·</span>
+        <a href="#server-hosts" class="text-[var(--color-accent)] font-semibold hover:underline">
+          {t(dict, 'index', 'jump_to_server_engine', 'Hosting a server? Jump to Server Engine ↓')}
+        </a>
+      </div>
+
+      <!-- Showcase Tabs -->
+      <div class="w-full max-w-5xl mt-6">
+        <div class="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-2 mb-3">
+          {showcaseTabs.map((tab, idx) => (
+            <button
+              type="button"
+              data-showcase-btn
+              data-img={tab.img}
+              data-title={tab.title}
+              class:list={[
+                'shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all',
+                idx === 0
+                  ? 'bg-[var(--color-accent-focus)] border-[var(--color-accent-border)] text-white'
+                  : 'bg-white/5 border-white/10 text-slate-400 hover:text-white',
+              ]}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div class="z-card rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+          <div class="px-4 py-2.5 border-b border-white/10 bg-black/30 flex items-center justify-between text-xs text-slate-300">
+            <span id="z-showcase-title" class="font-semibold truncate">{showcaseTabs[0].title}</span>
+            <span class="font-mono text-[10px] text-[var(--color-accent)]">v{ZIRCON_VERSION}</span>
+          </div>
+          <img
+            id="z-showcase-img"
+            src={showcaseTabs[0].img}
+            alt={showcaseTabs[0].title}
+            class="w-full h-auto block object-cover"
+            loading="eager"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Pillars -->
+  <section class="py-12">
+    <div class="z-container grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">Zero Mismatches</span>
+        <h2 class="text-lg font-extrabold text-white">Cryptographic Mod Sync</h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Every server publishes a signed Bill of Materials. Zircon verifies SHA-512 &amp; Modrinth/CurseForge hashes before launch so players never hit missing-mod errors.
+        </p>
+      </div>
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">Couch &amp; LAN</span>
+        <h2 class="text-lg font-extrabold text-white">4-Player Split-Screen &amp; LAN</h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Plug in up to 4 controllers for instant split-screen co-op, or auto-discover friends' worlds on the same Wi-Fi with zero port forwarding.
+        </p>
+      </div>
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">Universal Import</span>
+        <h2 class="text-lg font-extrabold text-white">Migrate in Under 2 Seconds</h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          One-click import from CurseForge, Prism Launcher, Modrinth App, and ATLauncher — preserving your worlds, keybinds, and configs.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Server Hosts -->
+  <section id="server-hosts" class="py-12">
+    <div class="z-container">
+      <div class="z-card rounded-2xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+        <div class="flex flex-col gap-4">
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">Self-Hosted Server Engine</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            Multi-instance server manager on a single port
+          </h2>
+          <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+            Run Fabric, NeoForge, Forge, Quilt, Paper, or Vanilla worlds side-by-side on port 25565 with automatic Java provisioning, idle sleep/wake, world chunk mapping, and Zirky AI crash diagnostics.
+          </p>
+          <div class="flex flex-wrap gap-3 pt-1">
+            <a
+              href={pageHref(locale, 'server')}
+              class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
+            >
+              Explore Server Manager
+            </a>
+            <a
+              href={`${pageHref(locale, 'downloads')}#server-owners`}
+              class="px-5 py-2.5 rounded-xl text-sm font-bold border border-white/15 bg-white/5 text-white hover:bg-white/10"
+            >
+              Download Server
+            </a>
+          </div>
+        </div>
+        <img
+          src={imgHref(locale, 'hero_launcher.png')}
+          alt="Zircon Server Manager"
+          class="w-full rounded-xl border border-white/10 shadow-xl"
+          loading="lazy"
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Preview -->
+  <section id="faq" class="py-12">
+    <div class="z-container max-w-4xl">
+      <div class="text-center mb-8">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">
+          {t(dict, 'index', 'frequently_asked_questions', 'Frequently Asked Questions')}
+        </h2>
+        <p class="text-sm text-slate-400 mt-1">
+          {t(dict, 'index', 'everything_you_need_to', 'Everything you need to know about getting started with Zircon.')}
+        </p>
+      </div>
+      <div class="flex flex-col gap-3">
+        <details class="z-card rounded-xl p-4" open>
+          <summary class="text-sm font-bold text-white cursor-pointer">
+            {t(dict, 'index', 'how_does_zircon_automatically', 'How does Zircon automatically sync Minecraft mods?')}
+          </summary>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            When you join a server and hit PLAY, Zircon compares the server's signed Bill of Materials manifest against your local folder and downloads verified jars from Modrinth &amp; CurseForge automatically.
+          </p>
+        </details>
+        <details class="z-card rounded-xl p-4">
+          <summary class="text-sm font-bold text-white cursor-pointer">
+            {t(dict, 'index', 'is_zircon_free_and', 'Is Zircon free and open source?')}
+          </summary>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Yes — source-available under BSL 1.1 and 100% free for players, homelabbers, and communities.
+          </p>
+        </details>
+        <details class="z-card rounded-xl p-4">
+          <summary class="text-sm font-bold text-white cursor-pointer">
+            {t(dict, 'index', 'is_my_microsoft_minecraft', 'Is my Microsoft / Minecraft account safe?')}
+          </summary>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Yes. Authentication uses standard Microsoft OAuth 2.0 PKCE in your system browser; Zircon never sees or stores your Microsoft password.
+          </p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="py-10">
+    <div class="z-container">
+      <div class="z-card rounded-2xl p-8 sm:p-12 text-center flex flex-col items-center gap-4">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">
+          {t(dict, 'index', 'ready_to_actually_play', 'Ready to actually play?')}
+        </h2>
+        <p class="text-sm sm:text-base text-slate-300 max-w-xl">
+          {t(dict, 'index', 'download_the_free_opensource', 'Download the free open-source launcher, or get the self-hosted server manager.')}
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <a
+            href={`https://downloads.zirconmc.net/updates/launcher/Zircon_${ZIRCON_VERSION}_x64-setup.exe`}
+            class="px-5 py-3 rounded-xl text-sm font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
+          >
+            Download Launcher (.exe)
+          </a>
+          <a
+            href={`${pageHref(locale, 'downloads')}#server-owners`}
+            class="px-5 py-3 rounded-xl text-sm font-bold border border-white/15 bg-white/5 text-white hover:bg-white/10"
+          >
+            Get Server Manager
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-showcase-btn]');
+  const img = document.getElementById('z-showcase-img') as HTMLImageElement | null;
+  const title = document.getElementById('z-showcase-title');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (img && btn.dataset.img) img.src = btn.dataset.img;
+      if (title && btn.dataset.title) title.textContent = btn.dataset.title;
+      buttons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('bg-[var(--color-accent-focus)]', active);
+        b.classList.toggle('border-[var(--color-accent-border)]', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('bg-white/5', !active);
+        b.classList.toggle('border-white/10', !active);
+        b.classList.toggle('text-slate-400', !active);
+      });
+    });
+  });
+</script>

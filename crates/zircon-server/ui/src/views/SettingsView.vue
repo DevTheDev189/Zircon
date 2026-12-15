@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   ZButton,
   ZCard,
@@ -10,6 +10,7 @@ import {
   ZWell,
 } from '@zircon/ui';
 import type { ServerBranding, ServerInstance, SystemStats } from '../types';
+import { resolveInstanceConnectionUrl } from '../composables/useFormatters';
 import { getToken, useApi } from '../composables/useApi';
 import { showAlert, showConfirm } from '../composables/useAlerts';
 
@@ -44,6 +45,61 @@ const form = ref({
 const savingGeneral = ref(false);
 const serverProps = ref<Record<string, string>>({});
 const savingProps = ref(false);
+
+const mcVersions = ref<string[]>([]);
+const loaderVersions = ref<string[]>([]);
+
+const mcVersionOptions = computed(() => {
+  const list = [...mcVersions.value];
+  const cur = form.value.mcVersion;
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  return list.map((v) => ({ label: v, value: v }));
+});
+
+const loaderVersionOptions = computed(() => {
+  const list = [...loaderVersions.value];
+  const cur = form.value.loaderVersion;
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  return list.map((v) => ({ label: v, value: v }));
+});
+
+async function loadMinecraftVersions() {
+  try {
+    const data = await api<{ versions?: Array<{ id?: string } | string> }>('/api/versions/minecraft');
+    if (data.versions?.length) {
+      mcVersions.value = data.versions
+        .map((v) => (typeof v === 'string' ? v : v.id || ''))
+        .filter(Boolean);
+    }
+  } catch {
+    /* keep current fallback */
+  }
+}
+
+async function loadLoaderVersions() {
+  if (!form.value.mcVersion || !form.value.loaderType || form.value.loaderType === 'vanilla') {
+    loaderVersions.value = [];
+    return;
+  }
+  try {
+    const data = await api<{ versions?: string[]; recommended?: string }>(
+      `/api/versions/loaders?mcVersion=${encodeURIComponent(form.value.mcVersion)}&loader=${encodeURIComponent(form.value.loaderType)}`
+    );
+    loaderVersions.value = data.versions || [];
+    if (
+      loaderVersions.value.length &&
+      (!form.value.loaderVersion || !loaderVersions.value.includes(form.value.loaderVersion))
+    ) {
+      form.value.loaderVersion = data.recommended || loaderVersions.value[0];
+    }
+  } catch {
+    loaderVersions.value = [];
+  }
+}
+
+onMounted(() => {
+  void loadMinecraftVersions();
+});
 
 const branding = ref<ServerBranding>({
   hasIcon: false,
@@ -229,9 +285,9 @@ watch(
     form.value = {
       name: inst.name || '',
       subdomain: inst.slug || inst.subdomain || '',
-      mcVersion: inst.mcVersion || '1.21.4',
-      loaderType: inst.loaderType || 'fabric',
-      loaderVersion: inst.loaderVersion || '',
+      mcVersion: inst.mcVersion || inst.minecraftVersion || '1.21.4',
+      loaderType: inst.loaderType || inst.modLoader?.type || 'fabric',
+      loaderVersion: inst.loaderVersion || inst.modLoader?.version || '',
       ramAuto: inst.ramAuto ?? true,
       ramGB: inst.ramGB ?? 4,
       extraJvmArgs: inst.extraJvmArgs || inst.javaArgs || '',
@@ -243,8 +299,16 @@ watch(
     };
     void loadProperties();
     void loadBranding();
+    void loadLoaderVersions();
   },
   { immediate: true }
+);
+
+watch(
+  () => [form.value.mcVersion, form.value.loaderType],
+  () => {
+    void loadLoaderVersions();
+  }
 );
 </script>
 
@@ -265,16 +329,20 @@ watch(
           <ZInput v-model="form.name" />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-xs font-semibold text-slate-300">Invite Path Slug</label>
-          <ZInput v-model="form.subdomain" placeholder="survival" />
+          <label class="text-xs font-semibold text-slate-300">Path Slug (optional — leave blank for raw domain)</label>
+          <ZInput v-model="form.subdomain" placeholder="Leave blank for raw domain" />
         </div>
         <div class="flex flex-col gap-1">
           <label class="text-xs font-semibold text-slate-300">Minecraft Version</label>
-          <ZInput v-model="form.mcVersion" />
+          <ZSelect v-model="form.mcVersion" :options="mcVersionOptions" />
         </div>
         <div class="flex flex-col gap-1">
           <label class="text-xs font-semibold text-slate-300">Mod Loader</label>
           <ZSelect v-model="form.loaderType" :options="loaderOptions" />
+        </div>
+        <div v-if="form.loaderType !== 'vanilla'" class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-slate-300">Mod Loader Version</label>
+          <ZSelect v-model="form.loaderVersion" :options="loaderVersionOptions" />
         </div>
         <div class="flex flex-col gap-1">
           <label class="text-xs font-semibold text-slate-300">Join Gate Mode</label>
@@ -290,7 +358,7 @@ watch(
         <div>
           Connection URL:
           <span class="font-mono text-[var(--color-accent-bright)] font-semibold">
-            {{ (form.publicAddress || '').trim() || 'your-server-ip' }}/{{ (form.subdomain || instance.id).trim() }}
+            {{ resolveInstanceConnectionUrl(form.publicAddress, form.subdomain, systemStats.wanIp, systemStats.publicPort) }}
           </span>
         </div>
         <div v-if="form.publicAddress.trim()" class="text-amber-300/90">

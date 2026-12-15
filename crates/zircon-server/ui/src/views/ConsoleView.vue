@@ -6,11 +6,7 @@ import {
   ZCard,
   ZInput,
   ZirkyCrashBanner,
-  ZirkyRemediationDrawer,
-  type ZirkyParsedReport,
-  type ZirkyRemediationAction,
 } from '@zircon/ui';
-import { api } from '../composables/useApi';
 import type { CrashAnalysis, ServerInstance } from '../types';
 import { useConsole } from '../composables/useConsole';
 
@@ -38,13 +34,7 @@ const filters = ref({ info: true, warn: true, error: true });
 const cmdHistory = ref<string[]>([]);
 const historyIdx = ref(-1);
 
-const zirkyDrawerOpen = ref(false);
-const zirkyLoading = ref(false);
 const zirkyDismissed = ref(false);
-const zirkyReport = ref<ZirkyParsedReport | null>(null);
-const zirkyActions = ref<ZirkyRemediationAction[]>([]);
-const zirkyRunningAction = ref<number | null>(null);
-const zirkyFeedback = ref<string | null>(null);
 
 async function openZirkyDiagnostics() {
   if (!props.instance?.id) {
@@ -56,29 +46,6 @@ async function openZirkyDiagnostics() {
       detail: { prompt: 'Check why my server crashed' },
     })
   );
-}
-
-async function runZirkyAction(action: ZirkyRemediationAction, index: number) {
-  zirkyRunningAction.value = index;
-  zirkyFeedback.value = null;
-  try {
-    const res = await api<{ success: boolean; content?: unknown; error?: string }>('/api/mcp', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: action.toolName,
-        arguments: action.arguments,
-      }),
-    });
-    if (res.success) {
-      zirkyFeedback.value = `Executed ${action.toolName} successfully.`;
-    } else {
-      zirkyFeedback.value = res.error || `Tool ${action.toolName} reported an error.`;
-    }
-  } catch (e) {
-    zirkyFeedback.value = e instanceof Error ? e.message : 'MCP action failed';
-  } finally {
-    zirkyRunningAction.value = null;
-  }
 }
 
 const quickCommands = ['list', 'tps', 'save-all', 'stop'];
@@ -139,24 +106,12 @@ function handleHistoryKey(e: KeyboardEvent) {
   <div class="z-view-stage flex flex-col gap-4 h-full min-h-0">
     <!-- Zirky Crash Diagnostic Banner -->
     <ZirkyCrashBanner
-      v-if="zirkyEnabled && (crashAnalysis || instance?.crashed) && !zirkyDismissed"
+      v-if="zirkyEnabled && !instance?.running && !instance?.booting && ((crashAnalysis && crashAnalysis.isCrash) || instance?.crashed) && !zirkyDismissed"
       class="z-piece-top"
-      :title="crashAnalysis ? 'Server Crash Detected' : 'Unexpected Server Exit'"
-      :summary="crashAnalysis?.summary || 'The server process exited unexpectedly. Zirky can inspect crash reports and apply guarded 1-click fixes.'"
-      :analyzing="zirkyLoading"
+      :title="crashAnalysis?.title || (crashAnalysis ? 'Server Crash Detected' : 'Unexpected Server Exit')"
+      :summary="crashAnalysis?.plainEnglishSummary || crashAnalysis?.summary || 'The server process exited unexpectedly. Inspect crash logs and apply guarded 1-click fixes.'"
       @diagnose="openZirkyDiagnostics"
       @dismiss="zirkyDismissed = true"
-    />
-
-    <ZirkyRemediationDrawer
-      :open="zirkyDrawerOpen"
-      :loading="zirkyLoading"
-      :report="zirkyReport"
-      :actions="zirkyActions"
-      :running-action="zirkyRunningAction"
-      :action-feedback="zirkyFeedback"
-      @close="zirkyDrawerOpen = false"
-      @run-action="runZirkyAction"
     />
 
     <!-- Console Toolbar -->

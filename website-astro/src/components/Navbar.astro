@@ -1,0 +1,161 @@
+---
+import { LOCALES, pageHref, t } from '../lib/i18n';
+
+interface Props {
+  locale: string;
+  activePage: 'index' | 'launcher' | 'server' | 'cloud' | 'docs' | 'faq' | 'downloads' | 's';
+  dict: Record<string, Record<string, string>>;
+}
+
+const { locale, activePage, dict } = Astro.props;
+
+const navLinks = [
+  { id: 'index', label: t(dict, 'index', 'home_1', 'Home'), href: pageHref(locale, 'index') },
+  { id: 'launcher', label: t(dict, 'index', 'launcher_1', 'Launcher'), href: pageHref(locale, 'launcher') },
+  { id: 'server', label: t(dict, 'index', 'server_manager_1', 'Server Manager'), href: pageHref(locale, 'server') },
+  { id: 'docs', label: t(dict, 'index', 'guides_1', 'Guides'), href: pageHref(locale, 'docs') },
+  { id: 'faq', label: t(dict, 'index', 'faq_1', 'FAQ'), href: pageHref(locale, 'faq') },
+  { id: 'downloads', label: t(dict, 'index', 'downloads_1', 'Downloads'), href: pageHref(locale, 'downloads') },
+] as const;
+---
+
+<header class="sticky top-0 z-40 h-[68px] border-b border-white/10 bg-[#070b0f]/90 backdrop-blur-xl">
+  <div class="z-container h-full flex items-center justify-between gap-4">
+    <a href={pageHref(locale, 'index')} class="flex items-center gap-2.5 shrink-0">
+      <img
+        src="/assets/img/zircon-title.svg"
+        alt="Zircon"
+        class="h-7 w-auto drop-shadow-[0_0_12px_var(--color-accent-glow)]"
+      />
+    </a>
+
+    <!-- Desktop Navigation -->
+    <nav class="hidden lg:flex items-center gap-1 ml-auto" aria-label="Main navigation">
+      {navLinks.map((item) => (
+        <a
+          href={item.href}
+          class:list={[
+            'px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap',
+            activePage === item.id
+              ? 'text-white bg-[var(--color-accent-focus)] border border-[var(--color-accent-border)]'
+              : 'text-slate-400 hover:text-white hover:bg-white/5',
+          ]}
+        >
+          {item.label}
+        </a>
+      ))}
+      <a
+        href="https://github.com/DevTheDev189/Zircon"
+        target="_blank"
+        rel="noopener"
+        class="px-3 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+      >
+        GitHub
+      </a>
+      <select
+        id="z-lang-select"
+        aria-label="Language"
+        class="ml-1 rounded-xl bg-white/5 border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-[var(--color-accent-border)]"
+        data-page={activePage}
+      >
+        {LOCALES.map((l) => (
+          <option value={l.code} selected={l.code === locale} class="bg-[#0b111a] text-white">
+            {l.label}
+          </option>
+        ))}
+      </select>
+      <a
+        href={`${pageHref(locale, 'downloads')}#players`}
+        class="ml-2 px-4 py-2 rounded-xl text-sm font-bold bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_20px_var(--color-accent-glow)] hover:brightness-110 transition-all whitespace-nowrap"
+      >
+        {t(dict, 'index', 'get_launcher_1', 'Get Launcher')}
+      </a>
+    </nav>
+
+    <!-- Mobile Controls -->
+    <div class="flex lg:hidden items-center gap-2">
+      <a
+        href={`${pageHref(locale, 'downloads')}#players`}
+        class="px-3 py-2 rounded-xl text-xs font-bold bg-[var(--color-accent)] text-[var(--color-accent-ink)] whitespace-nowrap"
+      >
+        {t(dict, 'index', 'get_launcher_1', 'Get Launcher')}
+      </a>
+      <button
+        id="z-mobile-menu-btn"
+        type="button"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile Drawer -->
+  <div
+    id="z-mobile-drawer"
+    class="hidden lg:hidden border-b border-white/10 bg-[#0a0f14]/95 backdrop-blur-2xl px-4 py-4 flex-col gap-2"
+  >
+    {navLinks.map((item) => (
+      <a
+        href={item.href}
+        class:list={[
+          'min-h-[44px] px-3.5 rounded-xl text-sm font-semibold flex items-center transition-colors',
+          activePage === item.id
+            ? 'text-white bg-[var(--color-accent-focus)] border border-[var(--color-accent-border)]'
+            : 'text-slate-300 hover:bg-white/5',
+        ]}
+      >
+        {item.label}
+      </a>
+    ))}
+    <a
+      href="https://github.com/DevTheDev189/Zircon"
+      target="_blank"
+      rel="noopener"
+      class="min-h-[44px] px-3.5 rounded-xl text-sm font-semibold text-slate-300 hover:bg-white/5 flex items-center"
+    >
+      GitHub
+    </a>
+    <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+      <label for="z-lang-select-mobile" class="text-xs font-semibold text-slate-400">Language</label>
+      <select
+        id="z-lang-select-mobile"
+        class="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs font-semibold text-slate-200"
+        data-page={activePage}
+      >
+        {LOCALES.map((l) => (
+          <option value={l.code} selected={l.code === locale} class="bg-[#0b111a] text-white">
+            {l.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  </div>
+</header>
+
+<script>
+  const menuBtn = document.getElementById('z-mobile-menu-btn');
+  const drawer = document.getElementById('z-mobile-drawer');
+  menuBtn?.addEventListener('click', () => {
+    const open = drawer?.classList.toggle('hidden') === false;
+    drawer?.classList.toggle('flex', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+  });
+
+  function bindLangSelect(id: string) {
+    const el = document.getElementById(id) as HTMLSelectElement | null;
+    el?.addEventListener('change', () => {
+      const code = el.value;
+      const page = el.dataset.page || 'index';
+      try { localStorage.setItem('zircon_locale_override', code); } catch {}
+      const prefix = code === 'en' ? '' : `/${code}`;
+      window.location.href = page === 'index' ? `${prefix}/` : `${prefix}/${page}.html`;
+    });
+  }
+  bindLangSelect('z-lang-select');
+  bindLangSelect('z-lang-select-mobile');
+</script>

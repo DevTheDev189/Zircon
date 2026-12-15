@@ -2,6 +2,7 @@ export { default as ZAmbientCanvas } from './components/ZAmbientCanvas.vue';
 export { default as ZBadge } from './components/ZBadge.vue';
 export { default as ZButton } from './components/ZButton.vue';
 export { default as ZCard } from './components/ZCard.vue';
+export { default as ZDiscordPill } from './components/ZDiscordPill.vue';
 export { default as ZDrawer } from './components/ZDrawer.vue';
 export { default as ZInput } from './components/ZInput.vue';
 export { default as ZModal } from './components/ZModal.vue';

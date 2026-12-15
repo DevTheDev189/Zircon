@@ -65,7 +65,7 @@ pub async fn stats(
 
     let all_instances_telemetry = state.instances.all_instances_telemetry();
 
-    let snapshot = stats::get_metrics_snapshot_with_telemetry(
+    let mut snapshot = stats::get_metrics_snapshot_with_telemetry(
         &state.config.data_dir,
         tps,
         mspt,
@@ -79,5 +79,7 @@ pub async fn stats(
         is_running,
         is_sleeping,
     );
+    snapshot.wan_ip = stats::get_wan_ip().await;
+    snapshot.public_port = state.config.get_config().public_port;
     Json(serde_json::to_value(snapshot).unwrap_or_default())
 }

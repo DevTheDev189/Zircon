@@ -178,7 +178,9 @@ export function getContrastTextColor(hex: string): string {
   return yiq >= 155 ? '#041c1a' : '#ffffff';
 }
 
-const state = ref<ZirconThemeConfig>({
+const THEME_STORAGE_KEY = 'zircon-ui-theme-v1';
+
+const DEFAULT_THEME_CONFIG: ZirconThemeConfig = {
   accentId: 'zircon-cyan',
   customAccentHex: '#47d2c9',
   surfaceId: 'deep-void',
@@ -187,7 +189,31 @@ const state = ref<ZirconThemeConfig>({
   glassBlur: 18,
   reduceMotion: false,
   highContrast: false,
-});
+};
+
+function loadSavedTheme(): ZirconThemeConfig {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_THEME_CONFIG };
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_THEME_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<ZirconThemeConfig>;
+    return { ...DEFAULT_THEME_CONFIG, ...parsed };
+  } catch {
+    return { ...DEFAULT_THEME_CONFIG };
+  }
+}
+
+function saveTheme(cfg: ZirconThemeConfig) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(cfg));
+  } catch {
+    /* ignore storage quota / private mode errors */
+  }
+}
+
+const state = ref<ZirconThemeConfig>(loadSavedTheme());
+let watcherInitialized = false;
 
 export function useTheme() {
   const activeHex = computed(() => {
@@ -256,7 +282,13 @@ export function useTheme() {
     root.style.setProperty('--glass-blur-val', `${state.value.glassBlur}px`);
   }
 
-  watch(state, applyThemeToDOM, { deep: true, immediate: true });
+  if (!watcherInitialized) {
+    watcherInitialized = true;
+    watch(state, applyThemeToDOM, { deep: true, immediate: true });
+    watch(state, (cfg) => saveTheme(cfg), { deep: true });
+  } else {
+    applyThemeToDOM();
+  }
 
   return {
     themeConfig: state,

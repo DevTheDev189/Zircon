@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-accent: #47d2c9;
+  --color-accent-rgb: 71 210 201;
+  --color-accent-comma: 71, 210, 201;
+  --color-accent-bright: #5adfd5;
+  --color-accent-deep: #20b2aa;
+  --color-accent-ink: #022623;
+  --color-accent-glow: rgba(71, 210, 201, 0.35);
+  --color-accent-glow-strong: rgba(71, 210, 201, 0.55);
+  --color-accent-border: rgba(71, 210, 201, 0.45);
+  --color-accent-focus: rgba(71, 210, 201, 0.22);
+
+  --color-bg: #070b0f;
+  --color-bg-rgb: 7 11 15;
+  --color-sidebar: #0a0f14;
+  --color-sidebar-rgb: 10 15 20;
+  --color-card: #0b111a;
+  --color-card-rgb: 11 17 26;
+  --color-well: #070b10;
+  --color-well-rgb: 7 11 16;
+  --color-border: #233446;
+  --color-border-rgb: 35 52 70;
+  --color-btn-secondary: #1c2530;
+  --color-btn-secondary-rgb: 28 37 48;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--color-bg);
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: #cbd5e1;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+.z-container {
+  width: 100%;
+  max-width: 1240px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(16px, 3.5vw, 40px);
+  padding-right: clamp(16px, 3.5vw, 40px);
+}
+
+.hl {
+  color: var(--color-accent-bright);
+  text-shadow: 0 0 28px var(--color-accent-glow);
+}

@@ -1,0 +1,110 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ZIRCON_VERSION, getLocaleStaticPaths, loadLocaleDict, resolveLocale, t } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="downloads"
+  dict={dict}
+  title={`Downloads — Zircon v${ZIRCON_VERSION}`}
+  description="Download Zircon Launcher for Windows, macOS, and Linux, or Zircon Server Manager for self-hosting."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container max-w-5xl flex flex-col gap-10">
+      <div class="text-center flex flex-col gap-3">
+        <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">
+          {t(dict, 'downloads', 'multiplatform_release', 'Multi-Platform Release')} · v{ZIRCON_VERSION}
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-white">Download Zircon</h1>
+        <p class="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto">
+          {t(dict, 'downloads', 'free_open_source', 'Free & open source')} (BSL 1.1) — detected platform:
+          <strong id="z-detected-os" class="text-[var(--color-accent-bright)]">Windows</strong>
+        </p>
+      </div>
+
+      <div id="players" class="z-card rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">{t(dict, 'faq', 'for_players', 'For Players')}</span>
+          <h2 class="text-2xl font-extrabold text-white mt-1">{t(dict, 'downloads', 'zircon_launcher', 'Zircon Launcher')}</h2>
+          <p class="text-sm text-slate-400 mt-1" set:html={t(dict, 'downloads', 'compatible_with_64bitwindows_10', 'Compatible with 64-bit Windows 10 and 11, Apple Silicon/Intel macOS 11+, and Linux.')} />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <a
+            href={`https://downloads.zirconmc.net/updates/launcher/Zircon_${ZIRCON_VERSION}_x64-setup.exe`}
+            class="rounded-xl p-4 border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] hover:brightness-110 transition-all flex flex-col gap-1"
+          >
+            <span class="text-sm font-extrabold text-white">{t(dict, 'downloads', 'windows', 'Windows')} (x64)</span>
+            <span class="text-xs text-[var(--color-accent-bright)]">Installer (.exe) / {t(dict, 'downloads', 'msi_installer', '.msi installer')}</span>
+          </a>
+          <a
+            href="https://github.com/DevTheDev189/Zircon/releases/latest"
+            target="_blank"
+            rel="noopener"
+            class="rounded-xl p-4 border border-white/10 bg-white/5 hover:bg-white/10 transition-all flex flex-col gap-1"
+          >
+            <span class="text-sm font-extrabold text-white">macOS</span>
+            <span class="text-xs text-slate-400">Universal (.dmg) / {t(dict, 'downloads', 'app_bundle_targz', '.app bundle (.tar.gz)')}</span>
+          </a>
+          <a
+            href="https://github.com/DevTheDev189/Zircon/releases/latest"
+            target="_blank"
+            rel="noopener"
+            class="rounded-xl p-4 border border-white/10 bg-white/5 hover:bg-white/10 transition-all flex flex-col gap-1"
+          >
+            <span class="text-sm font-extrabold text-white">Linux</span>
+            <span class="text-xs text-slate-400">{t(dict, 'downloads', 'appimage', '.AppImage')} · {t(dict, 'downloads', 'deb_debianubuntu', '.deb')} · {t(dict, 'downloads', 'rpm_fedorarhel', '.rpm')}</span>
+          </a>
+        </div>
+      </div>
+
+      <div id="server-owners" class="z-card rounded-2xl p-6 sm:p-8 flex flex-col gap-5">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-accent)]">{t(dict, 'faq', 'for_server_hosts', 'For Server Hosts')}</span>
+          <h2 class="text-2xl font-extrabold text-white mt-1">Zircon Server Manager</h2>
+          <p class="text-sm text-slate-400 mt-1">Single-port multiplexer, web admin console, backups, and automatic Java installation.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <a
+            href="https://github.com/DevTheDev189/Zircon/releases/latest"
+            target="_blank"
+            rel="noopener"
+            class="rounded-xl p-4 border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] hover:brightness-110 transition-all flex flex-col gap-1"
+          >
+            <span class="text-sm font-extrabold text-white">Windows &amp; Linux Binaries</span>
+            <span class="text-xs text-[var(--color-accent-bright)]">GitHub Releases (v{ZIRCON_VERSION})</span>
+          </a>
+          <div class="rounded-xl p-4 border border-white/10 bg-black/30 flex flex-col gap-1.5">
+            <span class="text-xs font-bold text-slate-300">Linux Quick Install</span>
+            <code class="text-xs font-mono text-[var(--color-accent-bright)] break-all">
+              curl -fsSL https://zirconmc.net/install-server.sh | bash
+            </code>
+          </div>
+        </div>
+      </div>
+
+      <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+        <h3 class="text-base font-bold text-white">{t(dict, 'downloads', 'system_requirements', 'System Requirements')}</h3>
+        <p class="text-sm text-slate-400" set:html={t(dict, 'downloads', 'windows_1011_macos_11_1', '<b>Windows 10/11, macOS 11+, or Linux</b> (64-bit x86_64 or Apple Silicon)')} />
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const osEl = document.getElementById('z-detected-os');
+  if (osEl) {
+    const p = (navigator.platform || navigator.userAgent || '').toLowerCase();
+    if (p.includes('mac')) osEl.textContent = 'macOS';
+    else if (p.includes('linux')) osEl.textContent = 'Linux';
+    else osEl.textContent = 'Windows';
+  }
+</script>

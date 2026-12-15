@@ -43,6 +43,7 @@ use super::rate_limit::FixedWindowLimiter;
 pub struct AppState {
     pub config: Arc<ConfigService>,
     pub auth: Arc<crate::auth::auth_service::AuthService>,
+    pub invites: Arc<crate::auth::invites::InviteRegistry>,
     pub instances: Arc<ServerInstanceManager>,
     pub console: Arc<ConsoleStreamHandler>,
     pub process_manager: Arc<MinecraftProcessManager>,
@@ -116,6 +117,7 @@ impl<S> FromRequestParts<S> for RealIp {
 pub enum ApiError {
     BadRequest(String),
     Unauthorized(String),
+    Forbidden(String),
     NotFound(String),
     Conflict(String),
     /// Authentication endpoints rate-limited (too many attempts).
@@ -130,6 +132,7 @@ impl fmt::Display for ApiError {
         match self {
             ApiError::BadRequest(m)
             | ApiError::Unauthorized(m)
+            | ApiError::Forbidden(m)
             | ApiError::NotFound(m)
             | ApiError::Conflict(m)
             | ApiError::TooManyRequests(m)
@@ -144,6 +147,7 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             ApiError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, m),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m),
             ApiError::TooManyRequests(m) => (StatusCode::TOO_MANY_REQUESTS, m),
@@ -213,6 +217,8 @@ pub fn router(state: AppState) -> Router {
     // ----------------------------------------------------------------------
     let public_api = Router::new()
         .route("/api/auth/login", post(auth_controller::login))
+        .route("/api/auth/invite/:token", get(auth_controller::get_invite_info))
+        .route("/api/auth/invite/:token/accept", post(auth_controller::accept_invite))
         .route(
             "/api/join-intent",
             post(instance_controller::register_join_intent),
@@ -249,6 +255,23 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/2fa/setup", post(auth_controller::setup_2fa))
         .route("/api/auth/2fa/enable", post(auth_controller::enable_2fa))
         .route("/api/auth/2fa/disable", post(auth_controller::disable_2fa))
+        // Multi-user management & invite provisioning (Owner only)
+        .route(
+            "/api/users",
+            get(auth_controller::list_users).post(auth_controller::create_user),
+        )
+        .route(
+            "/api/users/:username",
+            patch(auth_controller::update_user).delete(auth_controller::delete_user),
+        )
+        .route(
+            "/api/users/invites",
+            get(auth_controller::list_invites).post(auth_controller::create_invite),
+        )
+        .route(
+            "/api/users/invites/:token",
+            delete(auth_controller::revoke_invite),
+        )
         // System self-update
         .route(
             "/api/system/update/check",
@@ -511,6 +534,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/instances/:id/terrain-mods", get(instance_controller::list_instance_terrain_mods))
         .route("/api/instances/:id/preview-seed", post(instance_controller::preview_instance_seed))
         .route("/api/instances/:id/pregenerate", post(instance_controller::pregenerate_instance_world))
+        .route("/api/instances/:id/world-map/regions", get(instance_controller::list_world_map_regions))
         .route("/api/instances/:id/world-map/tile", get(instance_controller::get_world_map_tile))
         .route("/api/instances/:id/world-map/boot-and-explore", post(instance_controller::boot_and_explore_instance))
         .route("/api/instances/:id/world-map/generate-area", post(instance_controller::generate_world_map_area))

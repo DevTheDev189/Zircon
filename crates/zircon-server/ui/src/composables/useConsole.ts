@@ -50,11 +50,7 @@ export function connectConsole(instanceId: string | null) {
     }
     if (
       line.includes('server:crashed') ||
-      line.includes('exited unexpectedly') ||
-      line.includes('---- Minecraft Crash Report ----') ||
-      line.includes('ModResolutionException') ||
-      line.includes('ModLoadingIssue') ||
-      line.includes('MissingMandatoryDependenciesException')
+      line.includes('exited unexpectedly')
     ) {
       onCrashDetectedCallback?.();
     }

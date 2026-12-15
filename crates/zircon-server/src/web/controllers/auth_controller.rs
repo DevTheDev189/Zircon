@@ -5,12 +5,13 @@
 
 use std::net::IpAddr;
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::Json;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
 use totp_rs::{Algorithm, Secret, TOTP};
 
+use crate::auth::auth_service::UserRole;
 use crate::web::app::{issue_token, ApiError, AppState, RealIp};
 use crate::web::auth::CurrentUser;
 
@@ -18,7 +19,7 @@ use crate::web::auth::CurrentUser;
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
-    #[serde(default)]
+    #[serde(default, alias = "totpCode")]
     pub totp_code: Option<String>,
 }
 
@@ -128,7 +129,14 @@ pub async fn login(
     let updated_jar = jar.add(session_cookie(token.clone()));
     Ok((
         updated_jar,
-        Json(serde_json::json!({ "token": token, "username": body.username })),
+        Json(serde_json::json!({
+            "token": token,
+            "username": user.username,
+            "role": user.role,
+            "allowedInstances": user.allowed_instances,
+            "totpEnabled": user.totp_enabled,
+            "mustChangePassword": user.must_change_password,
+        })),
     ))
 }
 
@@ -159,7 +167,10 @@ pub async fn me(
     Ok(Json(serde_json::json!({
         "username": profile.username,
         "icon": profile.icon,
-        "totpEnabled": profile.totp_enabled
+        "totpEnabled": profile.totp_enabled,
+        "role": profile.role,
+        "allowedInstances": profile.allowed_instances,
+        "mustChangePassword": profile.must_change_password,
     })))
 }
 
@@ -368,4 +379,287 @@ pub async fn profile(
         Ok(false) => Err(ApiError::Unauthorized("Invalid credentials".to_string())),
         Err(e) => Err(ApiError::BadRequest(e)),
     }
+}
+
+fn require_owner(state: &AppState, user: &CurrentUser) -> Result<(), ApiError> {
+    let profile = state
+        .auth
+        .get_user(&user.username)
+        .ok_or_else(|| ApiError::Unauthorized("Account not found".to_string()))?;
+    if !profile.role.is_owner() {
+        return Err(ApiError::Forbidden(
+            "Owner role is required to manage users and invites.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateUserRequest {
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub role: UserRole,
+    #[serde(default)]
+    pub allowed_instances: Option<Vec<String>>,
+    #[serde(default)]
+    pub must_change_password: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateUserRequest {
+    pub role: Option<UserRole>,
+    pub allowed_instances: Option<Option<Vec<String>>>,
+    pub disabled: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateInviteRequest {
+    #[serde(default)]
+    pub role: UserRole,
+    #[serde(default)]
+    pub allowed_instances: Option<Vec<String>>,
+    #[serde(default = "default_invite_ttl")]
+    pub ttl_hours: i64,
+}
+
+fn default_invite_ttl() -> i64 {
+    24
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptInviteRequest {
+    pub username: String,
+    pub password: String,
+}
+
+fn user_summary(p: &crate::auth::auth_service::UserProfile) -> serde_json::Value {
+    serde_json::json!({
+        "username": p.username,
+        "icon": p.icon,
+        "role": p.role,
+        "allowedInstances": p.allowed_instances,
+        "totpEnabled": p.totp_enabled,
+        "disabled": p.disabled,
+        "mustChangePassword": p.must_change_password,
+        "createdAt": p.created_at,
+    })
+}
+
+/// GET /api/users — lists all user profiles (Owner only).
+pub async fn list_users(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    let users: Vec<serde_json::Value> = state.auth.list_users().iter().map(user_summary).collect();
+    Ok(Json(serde_json::json!({ "users": users })))
+}
+
+/// POST /api/users — directly creates a user account (Owner only).
+pub async fn create_user(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<CreateUserRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    let created = state
+        .auth
+        .create_user(
+            &body.username,
+            &body.password,
+            body.role,
+            body.allowed_instances,
+            body.must_change_password.unwrap_or(true),
+        )
+        .map_err(ApiError::BadRequest)?;
+    state.audit.log(
+        &user.username,
+        "USER_CREATED",
+        &format!("Created user '{}' with role {:?}", created.username, created.role),
+    );
+    Ok(Json(serde_json::json!({ "user": user_summary(&created) })))
+}
+
+/// PATCH /api/users/:username — updates role, instance scope, or disabled flag (Owner only).
+pub async fn update_user(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(target): Path<String>,
+    Json(body): Json<UpdateUserRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    let updated = state
+        .auth
+        .update_user_access(&target, body.role, body.allowed_instances, body.disabled)
+        .map_err(ApiError::BadRequest)?;
+    state.sessions.revoke_user(&target);
+    state.audit.log(
+        &user.username,
+        "USER_UPDATED",
+        &format!(
+            "Updated user '{}': role={:?}, disabled={}",
+            updated.username, updated.role, updated.disabled
+        ),
+    );
+    Ok(Json(serde_json::json!({ "user": user_summary(&updated) })))
+}
+
+/// DELETE /api/users/:username — removes a user account and revokes sessions (Owner only).
+pub async fn delete_user(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(target): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    if target == user.username {
+        return Err(ApiError::BadRequest(
+            "You cannot delete your own currently signed-in account.".to_string(),
+        ));
+    }
+    state
+        .auth
+        .delete_user(&target)
+        .map_err(ApiError::BadRequest)?;
+    state.sessions.revoke_user(&target);
+    state.audit.log(
+        &user.username,
+        "USER_DELETED",
+        &format!("Deleted user '{target}'"),
+    );
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// GET /api/users/invites — lists pending and redeemed invites (Owner only).
+pub async fn list_invites(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    Ok(Json(serde_json::json!({
+        "invites": state.invites.list_invites(),
+    })))
+}
+
+/// POST /api/users/invites — creates a single-use expiring invite link (Owner only).
+pub async fn create_invite(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<CreateInviteRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    let invite = state
+        .invites
+        .create_invite(
+            &user.username,
+            body.role,
+            body.allowed_instances,
+            body.ttl_hours,
+        )
+        .map_err(ApiError::BadRequest)?;
+    state.audit.log(
+        &user.username,
+        "INVITE_CREATED",
+        &format!("Created {:?} invite expiring at {}", invite.role, invite.expires_at),
+    );
+    Ok(Json(serde_json::json!({ "invite": invite })))
+}
+
+/// DELETE /api/users/invites/:token — revokes an invite (Owner only).
+pub async fn revoke_invite(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(token): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_owner(&state, &user)?;
+    let removed = state
+        .invites
+        .revoke_invite(&token)
+        .map_err(ApiError::Internal)?;
+    if !removed {
+        return Err(ApiError::NotFound("Invite not found".to_string()));
+    }
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// GET /api/auth/invite/:token — public metadata for an invite link.
+pub async fn get_invite_info(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let invite = state
+        .invites
+        .get_invite(&token)
+        .ok_or_else(|| ApiError::NotFound("Invite link not found or revoked.".to_string()))?;
+    let now = chrono::Utc::now().timestamp();
+    if invite.used_by.is_some() {
+        return Err(ApiError::Conflict("This invite link has already been used.".to_string()));
+    }
+    if invite.is_expired(now) {
+        return Err(ApiError::BadRequest("This invite link has expired.".to_string()));
+    }
+    Ok(Json(serde_json::json!({
+        "valid": true,
+        "role": invite.role,
+        "allowedInstances": invite.allowed_instances,
+        "expiresAt": invite.expires_at,
+    })))
+}
+
+/// POST /api/auth/invite/:token/accept — redeems an invite to create a new account and sign in.
+pub async fn accept_invite(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(token): Path<String>,
+    Json(body): Json<AcceptInviteRequest>,
+) -> Result<(CookieJar, Json<serde_json::Value>), ApiError> {
+    let invite = state
+        .invites
+        .get_invite(&token)
+        .ok_or_else(|| ApiError::NotFound("Invite link not found or revoked.".to_string()))?;
+    let now = chrono::Utc::now().timestamp();
+    if invite.used_by.is_some() {
+        return Err(ApiError::Conflict("This invite link has already been used.".to_string()));
+    }
+    if invite.is_expired(now) {
+        return Err(ApiError::BadRequest("This invite link has expired.".to_string()));
+    }
+
+    let created = state
+        .auth
+        .create_user(
+            &body.username,
+            &body.password,
+            invite.role,
+            invite.allowed_instances.clone(),
+            false,
+        )
+        .map_err(ApiError::BadRequest)?;
+
+    state
+        .invites
+        .mark_used(&token, &created.username)
+        .map_err(ApiError::Internal)?;
+
+    let jwt = issue_token(&state, &created.username);
+    state.audit.log(
+        &created.username,
+        "INVITE_ACCEPTED",
+        &format!("Joined via invite with role {:?}", created.role),
+    );
+    let updated_jar = jar.add(session_cookie(jwt.clone()));
+    Ok((
+        updated_jar,
+        Json(serde_json::json!({
+            "token": jwt,
+            "username": created.username,
+            "role": created.role,
+            "allowedInstances": created.allowed_instances,
+            "totpEnabled": created.totp_enabled,
+        })),
+    ))
 }

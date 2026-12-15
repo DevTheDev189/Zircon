@@ -1,0 +1,68 @@
+---
+import { ZIRCON_VERSION, pageHref, t } from '../lib/i18n';
+
+interface Props {
+  locale: string;
+  dict: Record<string, Record<string, string>>;
+}
+
+const { locale, dict } = Astro.props;
+---
+
+<footer class="relative z-10 border-t border-white/10 bg-[#04070a]/80 backdrop-blur-xl py-12 mt-16">
+  <div class="z-container">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-white/10">
+      <div class="flex flex-col gap-3">
+        <a href={pageHref(locale, 'index')} class="inline-block w-fit">
+          <img src="/assets/img/zircon-title.svg" alt="Zircon" class="h-6 w-auto" />
+        </a>
+        <p class="text-sm text-slate-400 leading-relaxed max-w-sm">
+          {t(
+            dict,
+            'index',
+            'a_free_opensource_launcher',
+            'A free, open-source launcher and server manager for modded Minecraft. Players hit PLAY and get the exact mods a server runs — verified against Modrinth & CurseForge on every launch.'
+          )}
+        </p>
+        <a
+          href="https://github.com/DevTheDev189/Zircon"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center gap-2 w-fit px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] text-[var(--color-accent-bright)]"
+        >
+          Open Source (BSL 1.1)
+        </a>
+      </div>
+
+      <div>
+        <h4 class="text-xs font-bold uppercase tracking-wider text-white mb-3">
+          {t(dict, 'index', 'pages', 'Pages')}
+        </h4>
+        <ul class="flex flex-col gap-2 text-sm text-slate-400">
+          <li><a href={pageHref(locale, 'index')} class="hover:text-white transition-colors">{t(dict, 'index', 'home_3', 'Home')}</a></li>
+          <li><a href={pageHref(locale, 'launcher')} class="hover:text-white transition-colors">{t(dict, 'index', 'launcher_4', 'Launcher')}</a></li>
+          <li><a href={pageHref(locale, 'server')} class="hover:text-white transition-colors">{t(dict, 'index', 'server_manager_3', 'Server Manager')}</a></li>
+          <li><a href={pageHref(locale, 'docs')} class="hover:text-white transition-colors">{t(dict, 'index', 'guides_docs_1', 'Guides & Docs')}</a></li>
+          <li><a href={pageHref(locale, 'faq')} class="hover:text-white transition-colors">{t(dict, 'index', 'faq_3', 'FAQ')}</a></li>
+          <li><a href={pageHref(locale, 'downloads')} class="hover:text-white transition-colors">{t(dict, 'index', 'downloads_3', 'Downloads')}</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-xs font-bold uppercase tracking-wider text-white mb-3">
+          {t(dict, 'index', 'project_community', 'Project & Community')}
+        </h4>
+        <ul class="flex flex-col gap-2 text-sm text-slate-400">
+          <li><a href="https://github.com/DevTheDev189/Zircon" target="_blank" rel="noopener" class="hover:text-white transition-colors">{t(dict, 'index', 'github_repository_1', 'GitHub Repository')}</a></li>
+          <li><a href="https://github.com/DevTheDev189/Zircon/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors">{t(dict, 'index', 'releases_changelogs_1', 'Releases & Changelogs')}</a></li>
+          <li><a href="https://github.com/DevTheDev189/Zircon/blob/main/LICENSE" target="_blank" rel="noopener" class="hover:text-white transition-colors">{t(dict, 'index', 'business_source_license_11_1', 'Business Source License 1.1')}</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-slate-500">
+      <span>© Zircon contributors · v{ZIRCON_VERSION} (active development)</span>
+      <span>{t(dict, 'index', 'not_an_official_minecraft', 'Not an official Minecraft product. Not approved by or associated with Mojang Studios or Microsoft.')}</span>
+    </div>
+  </div>
+</footer>

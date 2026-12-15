@@ -1,0 +1,78 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { ZIRCON_VERSION, loadLocaleDict, pageHref } from '../lib/i18n';
+
+const dict = loadLocaleDict('en');
+---
+
+<BaseLayout
+  locale="en"
+  activePage="s"
+  dict={dict}
+  title="Join Server — Zircon"
+  description="Open this Zircon share link in Zircon Launcher to sync mods and join your friends automatically."
+>
+  <section class="py-16 sm:py-24">
+    <div class="z-container max-w-xl">
+      <div class="z-card rounded-2xl p-6 sm:p-8 text-center flex flex-col items-center gap-5">
+        <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">Zircon Share Link</span>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Join Session</h1>
+        <p class="text-sm text-slate-300">
+          Open this invite in Zircon Launcher to automatically download the server's mods and connect.
+        </p>
+
+        <div class="w-full rounded-xl bg-black/35 border border-white/10 px-4 py-3 flex items-center justify-between gap-3">
+          <code id="z-share-code" class="text-base font-mono font-bold text-[var(--color-accent-bright)] truncate">...</code>
+          <button
+            id="z-copy-share"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/15 shrink-0"
+          >
+            Copy Code
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 w-full">
+          <a
+            id="z-open-launcher"
+            href="zircon://join"
+            class="px-6 py-3 rounded-xl text-sm font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_24px_var(--color-accent-glow)]"
+          >
+            Launch Zircon
+          </a>
+          <a
+            href={`https://downloads.zirconmc.net/updates/launcher/Zircon_${ZIRCON_VERSION}_x64-setup.exe`}
+            class="px-5 py-3 rounded-xl text-sm font-bold border border-white/15 bg-white/5 text-white hover:bg-white/10"
+          >
+            Download Launcher
+          </a>
+        </div>
+
+        <a href={pageHref('en', 'index')} class="text-xs text-slate-400 hover:text-white">
+          ← Back to zirconmc.net
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  const code = (parts[0] === 's' || parts[0] === 'join') && parts[1]
+    ? parts[1]
+    : new URLSearchParams(window.location.search).get('code') || '';
+  const codeEl = document.getElementById('z-share-code');
+  const openEl = document.getElementById('z-open-launcher') as HTMLAnchorElement | null;
+  const copyBtn = document.getElementById('z-copy-share');
+
+  if (codeEl) codeEl.textContent = code || 'No code provided';
+  if (openEl && code) openEl.href = `zircon://join/${encodeURIComponent(code)}`;
+  copyBtn?.addEventListener('click', async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { copyBtn.textContent = 'Copy Code'; }, 2000);
+    } catch {}
+  });
+</script>

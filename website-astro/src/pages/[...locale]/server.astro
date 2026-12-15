@@ -1,0 +1,79 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ZIRCON_VERSION, getLocaleStaticPaths, imgHref, loadLocaleDict, pageHref, resolveLocale, t } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+
+const capabilities = [
+  {
+    title: t(dict, 'server', 'system_stats_multiinstance_1', 'System Stats & Multi-Instance'),
+    desc: t(dict, 'server', 'dashboard_statsrealtime_cpu_ram', '<b>Dashboard &amp; Stats:</b> Real-time CPU, RAM, and tick-rate monitoring across all your server instances.'),
+  },
+  {
+    title: t(dict, 'server', 'curseforge_modrinth_search_1', 'CurseForge & Modrinth Search'),
+    desc: t(dict, 'server', 'search_and_install_over', 'Search and install over 100,000 mods, modpacks, shaders, and resource packs directly inside your web control panel.'),
+  },
+  {
+    title: t(dict, 'server', 'live_interactive_terminal_1', 'Live Interactive Terminal'),
+    desc: t(dict, 'server', 'live_consolesend_commands_review', '<b>Live Console:</b> Send commands, review color-coded logs, and filter warnings or error stacks.'),
+  },
+  {
+    title: t(dict, 'server', 'shaders_resource_packs_1', 'Shaders & Resource Packs'),
+    desc: t(dict, 'server', 'visual_packsmanage_recommended_shaders', '<b>Visual Packs:</b> Manage recommended shaders and texture packs that automatically sync to joining players.'),
+  },
+  {
+    title: t(dict, 'server', 'web_file_manager_bom_1', 'Web File Manager & BOM Sync'),
+    desc: t(dict, 'server', 'file_managerbrowse_server_directory', '<b>File Manager:</b> Browse server directory, upload files, and mark items for client synchronization with "Sync to BOM".'),
+  },
+  {
+    title: t(dict, 'server', 'singleport_multiplexing', 'Single-Port Multiplexing & 2FA'),
+    desc: 'Route multiple worlds on port 25565 by domain or path, with role-based multi-user invites and TOTP 2FA.',
+  },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="server"
+  dict={dict}
+  title="Zircon Server Manager — Multi-Instance Hosting on a Single Port"
+  description="Self-hosted Minecraft server manager with single-port 25565 multiplexing, auto Java provisioning, idle sleep/wake, backups, and web console."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container flex flex-col gap-10">
+      <div class="text-center max-w-3xl mx-auto flex flex-col gap-4">
+        <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">Zircon Server Manager v{ZIRCON_VERSION}</span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
+          Host every world from <span class="hl">one port</span>
+        </h1>
+        <p class="text-base text-slate-300 leading-relaxed">
+          Route multiple Minecraft worlds by domain or path on port 25565, manage mods &amp; files from any browser or phone, and let idle worlds sleep until a friend joins.
+        </p>
+        <div class="flex flex-wrap justify-center gap-3 pt-2">
+          <a href={`${pageHref(locale, 'downloads')}#server-owners`} class="px-5 py-3 rounded-xl text-sm font-extrabold bg-[var(--color-accent)] text-[var(--color-accent-ink)]">
+            {t(dict, 'index', 'get_server_manager', 'Get Server Manager')}
+          </a>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {capabilities.map((cap) => (
+          <div class="z-card rounded-2xl p-6 flex flex-col gap-2">
+            <h2 class="text-base font-extrabold text-white">{cap.title}</h2>
+            <p class="text-sm text-slate-400 leading-relaxed" set:html={cap.desc} />
+          </div>
+        ))}
+      </div>
+
+      <div class="z-card rounded-2xl p-4 sm:p-6">
+        <img src={imgHref(locale, 'hero_launcher.png')} alt="Zircon Server Manager Dashboard" class="w-full rounded-xl border border-white/10" loading="lazy" />
+      </div>
+    </div>
+  </section>
+</BaseLayout>

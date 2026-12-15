@@ -72,6 +72,11 @@ pub fn get_gpu_info(state: State<'_, LauncherState>) -> Result<crate::launch::gp
 }
 
 #[tauri::command]
+pub fn get_sandbox_status() -> Result<crate::launch::sandbox::SandboxStatus, String> {
+    Ok(crate::launch::sandbox::check_sandbox_support())
+}
+
+#[tauri::command]
 pub fn save_settings(
     state: State<'_, LauncherState>,
     settings: LauncherSettings,

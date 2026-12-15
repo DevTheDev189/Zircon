@@ -106,6 +106,23 @@ const cfModal = ref<{
   dragging: false,
 });
 
+const expandedMods = ref<Record<string, boolean>>({});
+
+function toggleModDetails(filename: string) {
+  expandedMods.value[filename] = !expandedMods.value[filename];
+}
+
+function openInstalledRichDetails(mod: ModEntry) {
+  if (!mod.projectId) return;
+  void openRichDetails({
+    projectId: mod.projectId,
+    title: mod.name || mod.filename,
+    description: mod.description,
+    iconUrl: mod.iconUrl,
+    provider: mod.source === 'curseforge' ? 'curseforge' : 'modrinth',
+  });
+}
+
 // Snapshots Modal
 const showSnapshotsModal = ref(false);
 const snapshots = ref<Array<{ filename: string; timestamp?: string }>>([]);
@@ -119,6 +136,19 @@ const instanceLoader = computed(() => {
   const raw = props.instance?.loaderType || props.instance?.modLoader?.type || '';
   return raw.toLowerCase() === 'vanilla' ? '' : raw.toLowerCase();
 });
+
+function exportMrpack() {
+  if (!props.instance) return;
+  const a = document.createElement('a');
+  a.href = `/api/instances/${encodeURIComponent(props.instance.id)}/pack.mrpack`;
+  const slug = (props.instance.slug || props.instance.name || props.instance.id)
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, '-');
+  a.download = `${slug}.mrpack`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
 const filteredMods = computed(() => {
   const q = filterQuery.value.trim().toLowerCase();
@@ -552,22 +582,6 @@ async function restoreSnapshot(filename: string) {
   }
 }
 
-async function exportShareCode() {
-  if (!props.instance) return;
-  try {
-    const data = await api<{ code?: string; shareCode?: string }>(
-      `/api/instances/${props.instance.id}/mods/export/share-code`
-    );
-    const code = data.shareCode || data.code || '';
-    if (code && navigator.clipboard) {
-      await navigator.clipboard.writeText(code);
-      await showAlert('Share code copied to clipboard!');
-    }
-  } catch (e) {
-    await showAlert(`Export failed: ${e instanceof Error ? e.message : e}`);
-  }
-}
-
 watch(
   () => props.instance?.id,
   () => {
@@ -662,7 +676,6 @@ watch(
 
         <div class="flex items-center gap-2">
           <ZButton variant="ghost" size="sm" @click="openSnapshots">Snapshots</ZButton>
-          <ZButton variant="ghost" size="sm" @click="exportShareCode">Share Code</ZButton>
           <label class="cursor-pointer">
             <input type="file" multiple class="hidden" @change="handleUpload(($event.target as HTMLInputElement).files)" />
             <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--color-accent-focus)] text-[var(--color-accent-bright)] border border-[var(--color-accent-border)] hover:brightness-110">
@@ -733,13 +746,24 @@ watch(
         <ZInput
           v-model="filterQuery"
           :placeholder="`Filter installed ${contentScope}s…`"
-          class="sm:max-w-sm"
+          class="sm:max-w-sm flex-1"
         />
-        <div v-if="contentScope === 'mod' && selectedFilenames.length" class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs text-slate-300 font-semibold">{{ selectedFilenames.length }} selected</span>
-          <ZButton variant="ghost" size="sm" @click="bulkAction('enable')">Enable</ZButton>
-          <ZButton variant="ghost" size="sm" @click="bulkAction('disable')">Disable</ZButton>
-          <ZButton variant="danger" size="sm" @click="bulkAction('bulk-delete')">Delete</ZButton>
+        <div class="flex items-center gap-2 flex-wrap shrink-0">
+          <template v-if="contentScope === 'mod' && selectedFilenames.length">
+            <span class="text-xs text-slate-300 font-semibold">{{ selectedFilenames.length }} selected</span>
+            <ZButton variant="ghost" size="sm" @click="bulkAction('enable')">Enable</ZButton>
+            <ZButton variant="ghost" size="sm" @click="bulkAction('disable')">Disable</ZButton>
+            <ZButton variant="danger" size="sm" @click="bulkAction('bulk-delete')">Delete</ZButton>
+          </template>
+          <ZButton
+            v-if="contentScope === 'mod'"
+            variant="ghost"
+            size="sm"
+            title="Export installed mods as a Modrinth .mrpack"
+            @click="exportMrpack"
+          >
+            Export .mrpack
+          </ZButton>
         </div>
       </div>
 
@@ -754,51 +778,110 @@ watch(
           <ZWell
             v-for="mod in filteredMods"
             :key="mod.filename"
-            class="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            class="px-3.5 py-2.5 flex flex-col gap-2.5"
           >
-            <div class="flex items-center gap-3 min-w-0">
-              <input v-model="selectedMods[mod.filename]" type="checkbox" class="z-checkbox" />
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-xs font-bold text-white truncate">{{ mod.name || mod.filename }}</span>
-                  <ZBadge v-if="isModIncompatible(mod)" tone="danger">Incompatible</ZBadge>
-                  <ZBadge v-else-if="mod.enabled === false" tone="warning">Disabled</ZBadge>
-                  <ZBadge v-else tone="success">OK</ZBadge>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <input v-model="selectedMods[mod.filename]" type="checkbox" class="z-checkbox mt-1 shrink-0" />
+                <img
+                  v-if="mod.iconUrl"
+                  :src="mod.iconUrl"
+                  alt=""
+                  class="z-crisp-img w-10 h-10 rounded-lg object-cover shrink-0 bg-black/40 border border-white/10"
+                />
+                <div
+                  v-else
+                  class="w-10 h-10 rounded-lg shrink-0 bg-white/5 border border-white/10 flex items-center justify-center text-[10px] font-mono font-bold text-slate-400"
+                >
+                  JAR
                 </div>
-                <div class="text-[11px] text-slate-400 truncate font-mono mt-0.5">
-                  {{ mod.filename }} • {{ formatBytes(mod.sizeBytes ?? mod.size) }}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-bold text-white truncate">{{ mod.name || mod.filename }}</span>
+                    <ZBadge v-if="mod.version" tone="neutral">{{ mod.version }}</ZBadge>
+                    <ZBadge v-if="mod.source" tone="accent">{{ mod.source }}</ZBadge>
+                    <ZBadge v-if="isModIncompatible(mod)" tone="danger">Incompatible</ZBadge>
+                    <ZBadge v-else-if="mod.enabled === false" tone="warning">Disabled</ZBadge>
+                    <ZBadge v-else tone="success">OK</ZBadge>
+                  </div>
+                  <p v-if="mod.description" class="text-[11px] text-slate-300/90 line-clamp-1 mt-0.5">
+                    {{ mod.description }}
+                  </p>
+                  <div class="text-[10px] text-slate-400 truncate font-mono mt-0.5">
+                    {{ mod.filename }} • {{ formatBytes(mod.sizeBytes ?? mod.size) }}
+                  </div>
                 </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto flex-wrap">
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded-lg text-[11px] font-semibold border border-white/10 text-slate-300 hover:text-white hover:border-white/25 transition-colors cursor-pointer"
+                  @click="toggleModDetails(mod.filename)"
+                >
+                  {{ expandedMods[mod.filename] ? 'Details ▲' : 'Details ▾' }}
+                </button>
+                <div class="z-segmented-track inline-flex p-0.5 rounded-lg text-[11px]">
+                  <button
+                    v-for="s in ['both', 'client', 'server']"
+                    :key="s"
+                    type="button"
+                    class="px-2 py-1 rounded-md capitalize font-semibold transition-all"
+                    :class="(mod.side || 'both') === s ? 'z-segmented-pill active' : 'text-slate-400 hover:text-white'"
+                    @click="setModSide(mod, s)"
+                  >
+                    {{ s }}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors"
+                  :class="
+                    mod.enabled === false
+                      ? 'border-white/10 text-slate-400 hover:text-white'
+                      : 'border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] text-[var(--color-accent-bright)]'
+                  "
+                  @click="toggleModEnabled(mod)"
+                >
+                  {{ mod.enabled === false ? 'Off' : 'On' }}
+                </button>
+                <button type="button" class="text-xs text-rose-400 hover:underline px-1" @click="removeMod(mod)">
+                  Delete
+                </button>
               </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-              <div class="z-segmented-track inline-flex p-0.5 rounded-lg text-[11px]">
-                <button
-                  v-for="s in ['both', 'client', 'server']"
-                  :key="s"
-                  type="button"
-                  class="px-2 py-1 rounded-md capitalize font-semibold transition-all"
-                  :class="(mod.side || 'both') === s ? 'z-segmented-pill active' : 'text-slate-400 hover:text-white'"
-                  @click="setModSide(mod, s)"
-                >
-                  {{ s }}
-                </button>
+            <!-- Expandable Install Details Dropdown -->
+            <div
+              v-if="expandedMods[mod.filename]"
+              class="pt-2.5 border-t border-white/10 text-[11px] text-slate-300 flex flex-col gap-2"
+            >
+              <p v-if="mod.description" class="text-slate-200 leading-relaxed">
+                {{ mod.description }}
+              </p>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono bg-black/25 rounded-lg p-2.5 border border-white/5">
+                <div>
+                  <span class="text-slate-500 block">VERSION</span>
+                  <span class="text-white">{{ mod.version || 'Unknown' }}</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 block">LOADER(S)</span>
+                  <span class="text-white">{{ mod.loaders?.length ? mod.loaders.join(', ') : (mod.loader || 'Unknown') }}</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 block">MC VERSIONS</span>
+                  <span class="text-white">{{ mod.mcVersions?.length ? mod.mcVersions.slice(0, 4).join(', ') : 'Any' }}</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 block">ORIGIN / ID</span>
+                  <span class="text-white truncate block">{{ mod.source || 'local' }}{{ mod.projectId ? ` (${mod.projectId})` : '' }}</span>
+                </div>
               </div>
-              <button
-                type="button"
-                class="px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors"
-                :class="
-                  mod.enabled === false
-                    ? 'border-white/10 text-slate-400 hover:text-white'
-                    : 'border-[var(--color-accent-border)] bg-[var(--color-accent-focus)] text-[var(--color-accent-bright)]'
-                "
-                @click="toggleModEnabled(mod)"
-              >
-                {{ mod.enabled === false ? 'Off' : 'On' }}
-              </button>
-              <button type="button" class="text-xs text-rose-400 hover:underline px-1" @click="removeMod(mod)">
-                Delete
-              </button>
+              <div v-if="mod.projectId" class="flex justify-end">
+                <ZButton variant="ghost" size="sm" @click="openInstalledRichDetails(mod)">
+                  Open Full Mod Page
+                </ZButton>
+              </div>
             </div>
           </ZWell>
         </div>

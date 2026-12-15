@@ -304,6 +304,54 @@ impl ServerInstanceManager {
         Ok(())
     }
 
+    /// Validates that if `candidate` has no path slug (`subdomain` and `slug` both empty),
+    /// no other instance without a path slug uses the same normalized `public_address`
+    /// (including both having no `public_address`, i.e. raw server IP with no slash).
+    fn validate_root_domain_uniqueness(&self, candidate: &InstanceConfig) -> Result<(), InstanceError> {
+        let has_slug = candidate
+            .subdomain
+            .as_deref()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+            || !candidate.slug.trim().is_empty();
+        if has_slug {
+            return Ok(());
+        }
+
+        let target_host = normalize_root_host(candidate.public_address.as_deref());
+        let inner = self.inner.lock().unwrap();
+        for other in inner.instance_configs.values() {
+            if other.id == candidate.id {
+                continue;
+            }
+            let other_has_slug = other
+                .subdomain
+                .as_deref()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false)
+                || !other.slug.trim().is_empty();
+            if other_has_slug {
+                continue;
+            }
+            let other_host = normalize_root_host(other.public_address.as_deref());
+            if other_host == target_host {
+                let msg = if target_host.is_empty() {
+                    format!(
+                        "Instance '{}' is already using the default server IP without a path slug. Set a unique Public Address / Domain or add a path slug.",
+                        other.name
+                    )
+                } else {
+                    format!(
+                        "Instance '{}' is already using '{}' without a path slug. Use a different domain or add a path slug.",
+                        other.name, target_host
+                    )
+                };
+                return Err(InstanceError::Conflict(msg));
+            }
+        }
+        Ok(())
+    }
+
     /// Sets the instance's public player connection address (homelab override).
     pub fn update_public_address(
         &self,
@@ -320,6 +368,7 @@ impl ServerInstanceManager {
             }
         });
         config.public_address = clean;
+        self.validate_root_domain_uniqueness(&config)?;
         self.save_instance_to_disk(&config)?;
         self.inner
             .lock()
@@ -335,7 +384,7 @@ impl ServerInstanceManager {
         Ok(())
     }
 
-    /// Sets the instance's subdomain / server URL for hostname multiplexing.
+    /// Sets the instance's subdomain / path slug for hostname or URL routing.
     pub fn update_subdomain(
         &self,
         instance_id: &str,
@@ -350,7 +399,9 @@ impl ServerInstanceManager {
                 Some(trimmed)
             }
         });
-        config.subdomain = clean;
+        config.subdomain = clean.clone();
+        config.slug = clean.unwrap_or_default();
+        self.validate_root_domain_uniqueness(&config)?;
         self.save_instance_to_disk(&config)?;
         self.inner
             .lock()
@@ -365,6 +416,20 @@ impl ServerInstanceManager {
         );
         Ok(())
     }
+}
+
+fn normalize_root_host(addr: Option<&str>) -> String {
+    let raw = addr.unwrap_or("").trim().to_ascii_lowercase();
+    if raw.is_empty() {
+        return String::new();
+    }
+    let no_slash = raw.trim_end_matches('/');
+    if let Some((host, port)) = no_slash.rsplit_once(':') {
+        if !host.contains(':') && port.chars().all(|c| c.is_ascii_digit()) {
+            return host.to_string();
+        }
+    }
+    no_slash.to_string()
 }
 
 /// Deletes a file or directory tree; a no-op when the path does not exist.

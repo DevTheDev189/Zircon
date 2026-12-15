@@ -46,6 +46,8 @@ crates/zircon-launcher/ui/node_modules/
 crates/zircon-launcher/ui/dist/
 **/node_modules/
 cloud/**/dist/
+website-astro/dist/
+website-astro/.astro/
 
 # ---------- Launcher runtime state (never commit) ----------
 ~/.mcmanager/

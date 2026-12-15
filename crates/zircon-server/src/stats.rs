@@ -6,7 +6,7 @@
 
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sysinfo::{Disks, System};
 
@@ -38,6 +38,50 @@ struct MetricsState {
 }
 
 static STATE: Mutex<Option<MetricsState>> = Mutex::new(None);
+static WAN_IP_CACHE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+const WAN_IP_TTL: Duration = Duration::from_secs(300);
+
+/// Resolves the host's public WAN IP via `api.ipify.org` with a 5-minute TTL
+/// so residential dynamic IPs stay fresh without polling on every stats tick.
+pub async fn get_wan_ip() -> Option<String> {
+    if let Ok(override_ip) = std::env::var("ZIRCON_PUBLIC_IP") {
+        let trimmed = override_ip.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+
+    let cached_stale = {
+        let guard = WAN_IP_CACHE.lock().unwrap();
+        if let Some((ip, fetched_at)) = guard.as_ref() {
+            if fetched_at.elapsed() < WAN_IP_TTL {
+                return Some(ip.clone());
+            }
+            Some(ip.clone())
+        } else {
+            None
+        }
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(2500))
+        .build()
+        .ok()?;
+    if let Ok(resp) = client.get("https://api.ipify.org").send().await {
+        if resp.status().is_success() {
+            if let Ok(text) = resp.text().await {
+                let candidate = text.trim();
+                if candidate.parse::<std::net::IpAddr>().is_ok() {
+                    let ip = candidate.to_string();
+                    *WAN_IP_CACHE.lock().unwrap() = Some((ip.clone(), Instant::now()));
+                    return Some(ip);
+                }
+            }
+        }
+    }
+
+    cached_stale
+}
 
 /// Takes one measurement of the host without specific telemetry, appends it to history.
 pub fn sample(data_dir: &Path) -> MetricPoint {
@@ -64,6 +108,7 @@ pub fn sample_with_telemetry(
     state.system.refresh_all();
 
     let sys_cpu = percent_of(f64::from(state.system.global_cpu_usage()) / 100.0);
+    let num_cpus = state.system.cpus().len().max(1) as f64;
 
     // If a Minecraft server process is running, sample that specific process for CPU & memory.
     // If stopped/sleeping, process memory and process CPU are 0 (resources released).
@@ -72,7 +117,7 @@ pub fn sample_with_telemetry(
             let pid = sysinfo::Pid::from_u32(spid);
             if let Some(proc) = state.system.process(pid) {
                 (
-                    percent_of(f64::from(proc.cpu_usage()) / 100.0),
+                    percent_of(f64::from(proc.cpu_usage()) / (100.0 * num_cpus)),
                     proc.memory(),
                 )
             } else {
@@ -165,7 +210,21 @@ pub fn get_metrics_snapshot_with_telemetry(
         .as_ref()
         .map(|s| s.history.clone())
         .unwrap_or_default();
+    let disk_used = current.total_disk_bytes.saturating_sub(current.free_disk_bytes);
     MetricsSnapshot {
+        system_cpu_load: current.system_cpu_load,
+        process_cpu_load: current.process_cpu_load,
+        host_total_memory_bytes: current.max_memory_bytes,
+        host_used_memory_bytes: current.used_memory_bytes,
+        used_memory_bytes: current.server_process_memory_bytes,
+        max_memory_bytes: current.server_configured_max_memory_bytes,
+        disk_total_bytes: current.total_disk_bytes,
+        disk_used_bytes: disk_used,
+        disk_free_bytes: current.free_disk_bytes,
+        uptime_seconds: System::uptime(),
+        version: crate::updater::CURRENT_SERVER_VERSION,
+        wan_ip: None,
+        public_port: 25565,
         server_process_memory_bytes: current.server_process_memory_bytes,
         server_configured_max_memory_bytes: current.server_configured_max_memory_bytes,
         is_server_running: current.is_server_running,
@@ -186,6 +245,19 @@ pub fn get_metrics_snapshot_with_telemetry(
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetricsSnapshot {
+    pub system_cpu_load: f64,
+    pub process_cpu_load: f64,
+    pub host_total_memory_bytes: u64,
+    pub host_used_memory_bytes: u64,
+    pub used_memory_bytes: u64,
+    pub max_memory_bytes: u64,
+    pub disk_total_bytes: u64,
+    pub disk_used_bytes: u64,
+    pub disk_free_bytes: u64,
+    pub uptime_seconds: u64,
+    pub version: &'static str,
+    pub wan_ip: Option<String>,
+    pub public_port: i32,
     pub current: MetricPoint,
     pub history: Vec<MetricPoint>,
     pub tps: Option<f64>,
@@ -203,15 +275,19 @@ pub struct MetricsSnapshot {
 
 fn disk_space(data_dir: &Path) -> (u64, u64) {
     let disks = Disks::new_with_refreshed_list();
-    let data_dir_str = data_dir.to_string_lossy().to_lowercase();
-    for disk in &disks {
-        let mount_str = disk.mount_point().to_string_lossy().to_lowercase();
-        let trimmed_mount = mount_str.trim_end_matches(['\\', '/']);
-        if data_dir_str.starts_with(&mount_str)
-            || (!trimmed_mount.is_empty() && data_dir_str.starts_with(trimmed_mount))
-        {
-            return (disk.total_space(), disk.available_space());
-        }
+    let resolved = std::fs::canonicalize(data_dir).unwrap_or_else(|_| data_dir.to_path_buf());
+    let data_dir_str = resolved.to_string_lossy().to_lowercase();
+    if let Some(best) = disks
+        .iter()
+        .filter(|disk| {
+            let mount_str = disk.mount_point().to_string_lossy().to_lowercase();
+            let trimmed_mount = mount_str.trim_end_matches(['\\', '/']);
+            data_dir_str.starts_with(&mount_str)
+                || (!trimmed_mount.is_empty() && data_dir_str.starts_with(trimmed_mount))
+        })
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+    {
+        return (best.total_space(), best.available_space());
     }
     disks
         .iter()
@@ -274,5 +350,11 @@ mod tests {
         assert_eq!(snapshot.mspt, Some(22.5));
         assert_eq!(snapshot.tps_history.len(), 60);
         assert_eq!(snapshot.active_instance_id.as_deref(), Some("inst-1"));
+        assert!(snapshot.host_total_memory_bytes > 0);
+        assert!(snapshot.disk_total_bytes > 0);
+        assert!(snapshot.disk_used_bytes <= snapshot.disk_total_bytes);
+        assert_eq!(snapshot.max_memory_bytes, 4 * 1024 * 1024 * 1024);
+        assert!(snapshot.uptime_seconds > 0);
+        assert!(!snapshot.version.is_empty());
     }
 }

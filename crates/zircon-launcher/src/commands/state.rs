@@ -43,7 +43,7 @@ pub(crate) fn err_string(e: LauncherError) -> String {
 pub struct RunningGame {
     pub id: u64,
     pub label: String,
-    pub child: Child,
+    pub child: crate::launch::sandbox::GameChild,
     pub game_dir: PathBuf,
     pub instance_id: Option<String>,
 }

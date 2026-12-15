@@ -1,0 +1,126 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getLocaleStaticPaths, loadLocaleDict, resolveLocale, t } from '../../lib/i18n';
+
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
+
+const localeInfo = resolveLocale(Astro.params.locale);
+const locale = localeInfo.code;
+const dict = loadLocaleDict(locale);
+
+const faqs = [
+  {
+    cat: 'players',
+    q: t(dict, 'faq', 'how_does_zircon_automatically', 'How does Zircon automatically sync Minecraft mods?'),
+    a: "When you join a server and hit PLAY, Zircon compares the server's signed Bill of Materials manifest against your local folder and downloads verified jars from Modrinth & CurseForge in parallel.",
+  },
+  {
+    cat: 'players',
+    q: t(dict, 'faq', 'can_i_use_curseforge', 'Can I use CurseForge or Modrinth to find and download mods?'),
+    a: 'Yes! Zircon natively supports searching, installing, and syncing mods from both Modrinth and CurseForge with zero API key setup.',
+  },
+  {
+    cat: 'players',
+    q: t(dict, 'faq', 'can_i_create_singleplayer', 'Can I create single-player offline instances?'),
+    a: 'Yes! You can create custom single-player instances, migrate from CurseForge/Prism/Modrinth, or launch 4-player couch co-op locally.',
+  },
+  {
+    cat: 'hosts',
+    q: t(dict, 'faq', 'how_does_singleport_multiplexing', 'How does single-port multiplexing work?'),
+    a: 'Zircon Server Manager inspects the Minecraft handshake hostname on port 25565 and routes players to the matching world instance automatically—no extra port forwarding needed.',
+  },
+  {
+    cat: 'hosts',
+    q: t(dict, 'faq', 'how_does_the_server', 'How does the server sleep/wake mode work?'),
+    a: 'When a world is empty past its idle timeout, Zircon cleanly stops the JVM to free RAM and automatically wakes it back up when a player connects.',
+  },
+  {
+    cat: 'security',
+    q: t(dict, 'faq', 'is_my_microsoft_minecraft', 'Is my Microsoft Minecraft account safe?'),
+    a: 'Yes. Login uses standard Microsoft OAuth 2.0 PKCE in your system browser; Zircon never accesses or stores your Microsoft password.',
+  },
+  {
+    cat: 'security',
+    q: t(dict, 'faq', 'is_zircon_free_and', 'Is Zircon free and open source?'),
+    a: 'Yes, source-available under the Business Source License 1.1 (BSL 1.1) and 100% free for players and server hosts.',
+  },
+  {
+    cat: 'troubleshooting',
+    q: t(dict, 'faq', 'do_i_need_to', 'Do I need to install Java manually?'),
+    a: 'No! Both Zircon Launcher and Zircon Server Manager automatically detect the required Java version (8, 17, 21, or 25) and provision Eclipse Adoptium Temurin automatically.',
+  },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  activePage="faq"
+  dict={dict}
+  title="FAQ — Zircon"
+  description="Frequently asked questions about Zircon Launcher, automatic mod sync, couch co-op, and Zircon Server Manager."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container max-w-4xl flex flex-col gap-6">
+      <div class="text-center">
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-white">Frequently Asked Questions</h1>
+        <p class="text-sm sm:text-base text-slate-400 mt-2">Answers to common questions about Zircon Launcher &amp; Server Manager.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        {[
+          { id: 'all', label: t(dict, 'faq', 'all_questions', 'All Questions') },
+          { id: 'players', label: t(dict, 'faq', 'for_players', 'For Players') },
+          { id: 'hosts', label: t(dict, 'faq', 'for_server_hosts', 'For Server Hosts') },
+          { id: 'security', label: t(dict, 'faq', 'security_accounts', 'Security & Accounts') },
+          { id: 'troubleshooting', label: t(dict, 'faq', 'troubleshooting', 'Troubleshooting') },
+        ].map((tab, i) => (
+          <button
+            type="button"
+            data-faq-filter={tab.id}
+            class:list={[
+              'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all',
+              i === 0
+                ? 'bg-[var(--color-accent-focus)] border-[var(--color-accent-border)] text-white'
+                : 'bg-white/5 border-white/10 text-slate-400 hover:text-white',
+            ]}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div class="flex flex-col gap-3">
+        {faqs.map((item, idx) => (
+          <details class="z-card rounded-xl p-5" data-faq-cat={item.cat} open={idx === 0}>
+            <summary class="text-sm sm:text-base font-bold text-white cursor-pointer">{item.q}</summary>
+            <p class="text-sm text-slate-300 mt-2.5 leading-relaxed">{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const filterBtns = document.querySelectorAll<HTMLButtonElement>('[data-faq-filter]');
+  const items = document.querySelectorAll<HTMLElement>('[data-faq-cat]');
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.faqFilter || 'all';
+      filterBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('bg-[var(--color-accent-focus)]', active);
+        b.classList.toggle('border-[var(--color-accent-border)]', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('bg-white/5', !active);
+        b.classList.toggle('border-white/10', !active);
+        b.classList.toggle('text-slate-400', !active);
+      });
+      items.forEach((el) => {
+        el.style.display = cat === 'all' || el.dataset.faqCat === cat ? '' : 'none';
+      });
+    });
+  });
+</script>

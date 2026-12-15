@@ -1,6 +1,6 @@
 [package]
 name = "zircon-launcher"
-version = "0.9.7"
+version = "0.9.8"
 edition = "2021"
 description = "Zircon companion launcher: Tauri v2 shell + Vue 3 frontend over the Phase 4 launch engine (Microsoft auth, classpath resolver, sync engines, offline instances)"
 license = "BSL-1.1"
@@ -56,6 +56,14 @@ igd-next = "0.14"
 # unavailable (headless CI, locked keychain, ...).
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }

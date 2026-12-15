@@ -59,15 +59,22 @@ export async function login(username: string, password: string, totpCode?: strin
   }
   const data = await res.json();
   jwtToken.value = data.token;
-  currentUser.value = { username: data.username || username, icon: data.icon || 'emerald' };
-  authenticated.value = true;
-  sessionRestoring.value = false;
+  currentUser.value = {
+    username: data.username || username,
+    icon: data.icon || 'emerald',
+    totpEnabled: data.totpEnabled,
+    role: data.role || 'owner',
+    allowedInstances: data.allowedInstances ?? null,
+    mustChangePassword: data.mustChangePassword,
+  };
   try {
     localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
   } catch {
     /* ignore */
   }
   await loadAuthMe();
+  sessionRestoring.value = false;
+  authenticated.value = true;
 }
 
 export async function loadAuthMe(): Promise<void> {
@@ -77,6 +84,9 @@ export async function loadAuthMe(): Promise<void> {
       username: data.username,
       icon: data.icon,
       totpEnabled: data.totpEnabled,
+      role: data.role || 'owner',
+      allowedInstances: data.allowedInstances ?? null,
+      mustChangePassword: data.mustChangePassword,
     };
   } catch {
     /* keep current */
@@ -101,6 +111,9 @@ export async function restoreSession(): Promise<boolean> {
       username: data.username,
       icon: data.icon,
       totpEnabled: data.totpEnabled,
+      role: data.role || 'owner',
+      allowedInstances: data.allowedInstances ?? null,
+      mustChangePassword: data.mustChangePassword,
     };
     authenticated.value = true;
     return true;

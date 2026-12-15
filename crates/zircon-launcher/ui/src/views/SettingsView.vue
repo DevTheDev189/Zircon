@@ -1748,6 +1748,32 @@
           </p>
         </div>
 
+        <!-- OS-Level Mod Sandboxing (AppContainer / Seatbelt / Bubblewrap) -->
+        <div class="pt-3 border-t border-slate-800/60">
+          <label class="flex items-start gap-3 cursor-pointer select-none group">
+            <input
+              v-model="settings.sandboxMode"
+              type="checkbox"
+              class="zircon-check mt-0.5"
+              :disabled="!sandboxStatus.supported"
+            />
+            <div>
+              <span class="z-label font-semibold text-slate-200 group-hover:text-accent-bright transition-colors text-xs flex items-center gap-1.5 flex-wrap">
+                OS Mod Sandbox
+                <span class="text-[9px] font-mono bg-accent/15 text-accent-bright border border-accent/35 px-1.5 py-0.5 rounded font-semibold">
+                  {{ sandboxStatus.backend }}
+                </span>
+                <span class="text-[9px] font-mono bg-slate-800 text-slate-300 border border-slate-700 px-1.5 py-0.5 rounded">
+                  EXPERIMENTAL
+                </span>
+              </span>
+              <p class="z-label mt-1 text-slate-400 text-[11px] leading-relaxed">
+                {{ sandboxStatus.detail }}
+              </p>
+            </div>
+          </label>
+        </div>
+
         <!-- P2P Join-by-Code Custom Mods Developer Mode Toggle -->
         <div class="pt-3 border-t border-slate-800/60">
           <label class="flex items-start gap-3 cursor-pointer select-none group">
@@ -2000,6 +2026,7 @@ const settings = ref({
   windowHeight: 0,
   startFullscreen: false,
   allowUnverifiedP2pMods: false,
+  sandboxMode: false,
   theme: 'zircon-cyan',
   customAccent: '#47d2c9',
   bgTheme: 'deep-void',
@@ -2018,6 +2045,11 @@ const settings = ref({
   highContrast: typeof localStorage !== 'undefined' && localStorage.getItem('zircon_high_contrast') === 'true',
   colorblindBadges: typeof localStorage !== 'undefined' && localStorage.getItem('zircon_colorblind') === 'true',
   soundCues: typeof localStorage !== 'undefined' && localStorage.getItem('zircon_sound_cues') !== 'false',
+});
+const sandboxStatus = ref({
+  supported: true,
+  backend: 'OS Sandbox',
+  detail: 'Isolates Minecraft & mods from personal files, browsers, and credentials.',
 });
 const saving = ref(false);
 const savedAt = ref('');
@@ -2286,8 +2318,8 @@ const mcLogBox = ref(null);
 const copiedMcAt = ref('');
 
 const zirkyConfig = ref({
-  enabled: true,
-  provider: 'openai',
+  enabled: false,
+  provider: 'openrouter',
   model: '',
   baseUrl: '',
   hasApiKey: false,
@@ -2295,7 +2327,7 @@ const zirkyConfig = ref({
   hasOpenaiOauth: false,
   openaiOauthExpiresAt: null,
 });
-const zirkyForm = ref({ enabled: true, provider: 'openai', model: '', apiKey: '', baseUrl: '' });
+const zirkyForm = ref({ enabled: false, provider: 'openrouter', model: '', apiKey: '', baseUrl: '' });
 const zirkyFocus = ref(null);
 const zirkySaving = ref(false);
 const zirkyOauthBusy = ref(false);
@@ -2431,7 +2463,7 @@ async function loadZirkyConfig() {
   try {
     const cfg = await invoke('zirky_get_config');
     zirkyConfig.value = cfg;
-    zirkyForm.value.enabled = cfg.enabled !== false;
+    zirkyForm.value.enabled = cfg.enabled === true;
     zirkyForm.value.provider = cfg.provider || 'openai';
     zirkyForm.value.model = cfg.model || '';
     zirkyForm.value.baseUrl = cfg.baseUrl || '';
@@ -2457,7 +2489,7 @@ async function saveZirkyConfig(clearApiKey = false) {
       },
     });
     zirkyConfig.value = cfg;
-    zirkyForm.value.enabled = cfg.enabled !== false;
+    zirkyForm.value.enabled = cfg.enabled === true;
     zirkyForm.value.apiKey = '';
     zirkySaveStatus.value = clearApiKey ? 'API key cleared.' : 'Zirky AI settings saved.';
     window.dispatchEvent(new Event('zircon:zirky-updated'));
@@ -2539,6 +2571,12 @@ onMounted(async () => {
     }
   } catch (e) {
     console.warn('Could not load GPU info:', e);
+  }
+  try {
+    const sb = await invoke('get_sandbox_status');
+    if (sb) sandboxStatus.value = sb;
+  } catch {
+    /* ignore */
   }
   fetchCloudSyncStatus();
   refreshLogs();

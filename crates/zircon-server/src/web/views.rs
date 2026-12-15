@@ -94,6 +94,9 @@ pub fn instance_to_map(
         "id": instance.id,
         "name": instance.name,
         "minecraftVersion": instance.minecraft_version,
+        "mcVersion": instance.minecraft_version,
+        "loaderType": instance.loader_type(),
+        "loaderVersion": instance.loader_version(),
         "modLoader": {
             "type": instance.loader_type(),
             "version": instance.loader_version(),

@@ -1,0 +1,114 @@
+---
+import '@zircon/ui/styles/tokens.css';
+import '@zircon/ui/styles/glass.css';
+import '../styles/site.css';
+import { LOCALES, pageHref, resolveLocale } from '../lib/i18n';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import ZAmbientIsland from '../components/ZAmbientIsland.vue';
+
+interface Props {
+  locale: string;
+  activePage: 'index' | 'launcher' | 'server' | 'cloud' | 'docs' | 'faq' | 'downloads' | 's';
+  title: string;
+  description: string;
+  dict: Record<string, Record<string, string>>;
+  ogImage?: string;
+}
+
+const {
+  locale,
+  activePage,
+  title,
+  description,
+  dict,
+  ogImage = 'https://zirconmc.net/assets/img/main_launcher.png',
+} = Astro.props;
+
+const localeInfo = resolveLocale(locale);
+const canonicalUrl = `https://zirconmc.net${pageHref(locale, activePage)}`;
+const enUrl = `https://zirconmc.net${pageHref('en', activePage)}`;
+---
+
+<!DOCTYPE html>
+<html lang={localeInfo.hreflang} dir={localeInfo.dir} class="dark">
+  <head>
+    <script is:inline>
+      (function () {
+        try {
+          var ua = (navigator.userAgent || '').toLowerCase();
+          if (/bot|spider|crawl|slurp|discord|twitter|facebook|slack|telegram|whatsapp|preview|embed|meta|yandex/i.test(ua)) return;
+          if (localStorage.getItem('zircon_locale_override')) return;
+          var SUPPORTED = {
+            es: 'es', pt: 'pt-br', 'pt-br': 'pt-br', 'pt-pt': 'pt-pt', de: 'de', fr: 'fr', it: 'it',
+            ru: 'ru', pl: 'pl', nl: 'nl', tr: 'tr', sv: 'sv', uk: 'uk', cs: 'cs', fi: 'fi', da: 'da',
+            no: 'no', hu: 'hu', ro: 'ro', el: 'el', bg: 'bg', sk: 'sk', hr: 'hr', sr: 'sr', sl: 'sl',
+            lt: 'lt', lv: 'lv', et: 'et', zh: 'zh-cn', 'zh-cn': 'zh-cn', 'zh-tw': 'zh-tw', ja: 'ja',
+            ko: 'ko', id: 'id', vi: 'vi', th: 'th', ms: 'ms', fil: 'fil', hi: 'hi', ar: 'ar', he: 'he', fa: 'fa'
+          };
+          var pageLang = (document.documentElement.lang || 'en').toLowerCase();
+          var langs = navigator.languages || [navigator.language || 'en'];
+          var target = 'en';
+          for (var i = 0; i < langs.length; i++) {
+            var raw = (langs[i] || '').toLowerCase().trim();
+            if (!raw) continue;
+            if (raw === 'en' || raw.startsWith('en-')) { target = 'en'; break; }
+            if (SUPPORTED[raw]) { target = SUPPORTED[raw]; break; }
+            var base = raw.split('-')[0];
+            if (SUPPORTED[base]) { target = SUPPORTED[base]; break; }
+          }
+          if (target !== pageLang) {
+            var p = window.location.pathname;
+            var segs = p.split('/').filter(Boolean);
+            var newPath = p;
+            if (segs.length > 0 && SUPPORTED[segs[0]]) {
+              if (target === 'en') { segs.shift(); newPath = '/' + segs.join('/'); }
+              else { segs[0] = target; newPath = '/' + segs.join('/'); }
+            } else if (target !== 'en') {
+              newPath = '/' + target + (p === '/' ? '/' : p);
+            }
+            if (newPath !== p) window.location.replace(newPath + window.location.search + window.location.hash);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#070b0f" />
+    <meta name="yandex-verification" content="e65cacaa35ada795" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="x-default" href={enUrl} />
+    {LOCALES.map((l) => (
+      <link rel="alternate" hreflang={l.hreflang} href={`https://zirconmc.net${pageHref(l.code, activePage)}`} />
+    ))}
+    <meta property="og:site_name" content="Zircon" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <link rel="icon" type="image/png" href="/assets/img/favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/img/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="relative antialiased selection:bg-[var(--color-accent-focus)] selection:text-white">
+    <ZAmbientIsland client:idle />
+    <Navbar locale={locale} activePage={activePage} dict={dict} />
+    <main class="relative z-10">
+      <slot />
+    </main>
+    <Footer locale={locale} dict={dict} />
+  </body>
+</html>

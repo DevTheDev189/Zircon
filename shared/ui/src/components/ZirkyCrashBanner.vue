@@ -4,7 +4,7 @@
       <ZirkyAvatar :state="analyzing ? 'thinking' : 'alert'" :size="44" />
       <div class="zirky-crash-copy">
         <div class="zirky-crash-title-row">
-          <span class="zirky-crash-badge">ZIRKY TRIAGE</span>
+          <span class="zirky-crash-badge">CRASH LOG</span>
           <strong class="zirky-crash-title">{{ title }}</strong>
         </div>
         <p class="zirky-crash-summary">{{ summary }}</p>

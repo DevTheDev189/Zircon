@@ -25,6 +25,41 @@ const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 /// whether an account exists (username enumeration defense).
 const DUMMY_BCRYPT_HASH: &str = "$2b$12$e8I3Q4kF1eN3WzL8zO0Q.eZ3q2w7F8Y7j6K5L4M3N2O1P0Q9R8S7T";
 
+/// Role-based access level for Zircon Server panel accounts.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum UserRole {
+    #[default]
+    Owner,
+    Operator,
+    Moderator,
+    Viewer,
+}
+
+impl UserRole {
+    pub fn is_owner(self) -> bool {
+        matches!(self, Self::Owner)
+    }
+
+    pub fn can_manage_instances(self) -> bool {
+        matches!(self, Self::Owner | Self::Operator)
+    }
+
+    pub fn can_moderate(self) -> bool {
+        matches!(self, Self::Owner | Self::Operator | Self::Moderator)
+    }
+
+    pub fn can_access_instance(self, allowed: &Option<Vec<String>>, instance_id: &str) -> bool {
+        if self.is_owner() {
+            return true;
+        }
+        match allowed {
+            None => true,
+            Some(ids) => ids.iter().any(|id| id == instance_id),
+        }
+    }
+}
+
 /// Serializable admin profile stored in `users.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +72,16 @@ pub struct UserProfile {
     pub totp_secret: Option<String>,
     #[serde(default)]
     pub totp_enabled: bool,
+    #[serde(default)]
+    pub role: UserRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_instances: Option<Vec<String>>,
+    #[serde(default)]
+    pub disabled: bool,
+    #[serde(default)]
+    pub must_change_password: bool,
+    #[serde(default)]
+    pub created_at: i64,
 }
 
 fn default_icon() -> String {
@@ -58,6 +103,11 @@ impl UserProfile {
             icon,
             totp_secret: None,
             totp_enabled: false,
+            role: UserRole::Owner,
+            allowed_instances: None,
+            disabled: false,
+            must_change_password: false,
+            created_at: chrono::Utc::now().timestamp(),
         }
     }
 
@@ -139,8 +189,9 @@ impl AuthService {
         let users = self.users.lock().unwrap();
         match users.get(username) {
             Some(profile) => {
-                !password.is_empty()
-                    && bcrypt::verify(password, &profile.password_hash).unwrap_or(false)
+                let ok = !password.is_empty()
+                    && bcrypt::verify(password, &profile.password_hash).unwrap_or(false);
+                ok && !profile.disabled
             }
             None => {
                 // Execute dummy bcrypt work to equalize response timing.
@@ -210,6 +261,7 @@ impl AuthService {
                 }
                 profile.password_hash = bcrypt::hash(password, 12)
                     .map_err(|e| format!("Could not hash password: {e}"))?;
+                profile.must_change_password = false;
             }
         }
 
@@ -252,6 +304,130 @@ impl AuthService {
             bcrypt::hash(new_password, 12).map_err(|e| std::io::Error::other(e.to_string()))?;
         drop(users);
         self.save()
+    }
+
+    /// Lists all user profiles (sorted by username).
+    pub fn list_users(&self) -> Vec<UserProfile> {
+        self.users.lock().unwrap().values().cloned().collect()
+    }
+
+    /// Creates a new user account with the given role and optional instance scope.
+    pub fn create_user(
+        &self,
+        username: &str,
+        password: &str,
+        role: UserRole,
+        allowed_instances: Option<Vec<String>>,
+        must_change_password: bool,
+    ) -> Result<UserProfile, String> {
+        let clean_name = username.trim();
+        if clean_name.len() < 3 || clean_name.len() > 32 {
+            return Err("Username must be between 3 and 32 characters".to_string());
+        }
+        if !clean_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return Err(
+                "Username may only contain letters, numbers, underscores, hyphens, and dots"
+                    .to_string(),
+            );
+        }
+        if password.len() < 8 {
+            return Err("Password must be at least 8 characters".to_string());
+        }
+
+        let mut users = self.users.lock().unwrap();
+        if users
+            .keys()
+            .any(|k| k.eq_ignore_ascii_case(clean_name))
+        {
+            return Err(format!("Username '{clean_name}' already exists"));
+        }
+
+        let hash = bcrypt::hash(password, 12)
+            .map_err(|e| format!("Could not hash password: {e}"))?;
+        let mut profile = UserProfile::new(clean_name, hash, None);
+        profile.role = role;
+        profile.allowed_instances = allowed_instances.map(|list| {
+            list.into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        });
+        profile.must_change_password = must_change_password;
+
+        users.insert(clean_name.to_string(), profile.clone());
+        drop(users);
+        self.save().map_err(|e| e.to_string())?;
+        Ok(profile)
+    }
+
+    /// Updates a user's role, instance scope, or disabled flag while protecting
+    /// against removing/disabling the last active Owner.
+    pub fn update_user_access(
+        &self,
+        username: &str,
+        role: Option<UserRole>,
+        allowed_instances: Option<Option<Vec<String>>>,
+        disabled: Option<bool>,
+    ) -> Result<UserProfile, String> {
+        let mut users = self.users.lock().unwrap();
+        let current = users
+            .get(username)
+            .cloned()
+            .ok_or_else(|| format!("User '{username}' not found"))?;
+
+        let next_role = role.unwrap_or(current.role);
+        let next_disabled = disabled.unwrap_or(current.disabled);
+
+        let was_active_owner = current.role.is_owner() && !current.disabled;
+        let stays_active_owner = next_role.is_owner() && !next_disabled;
+        if was_active_owner && !stays_active_owner {
+            let other_active_owners = users
+                .values()
+                .filter(|u| u.username != username && u.role.is_owner() && !u.disabled)
+                .count();
+            if other_active_owners == 0 {
+                return Err("Cannot demote or disable the last active Owner".to_string());
+            }
+        }
+
+        let entry = users.get_mut(username).unwrap();
+        entry.role = next_role;
+        entry.disabled = next_disabled;
+        if let Some(scope) = allowed_instances {
+            entry.allowed_instances = scope.map(|list| {
+                list.into_iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            });
+        }
+        let updated = entry.clone();
+        drop(users);
+        self.save().map_err(|e| e.to_string())?;
+        Ok(updated)
+    }
+
+    /// Deletes a user account, refusing to delete the last active Owner.
+    pub fn delete_user(&self, username: &str) -> Result<(), String> {
+        let mut users = self.users.lock().unwrap();
+        let target = users
+            .get(username)
+            .ok_or_else(|| format!("User '{username}' not found"))?;
+        if target.role.is_owner() && !target.disabled {
+            let other_active_owners = users
+                .values()
+                .filter(|u| u.username != username && u.role.is_owner() && !u.disabled)
+                .count();
+            if other_active_owners == 0 {
+                return Err("Cannot delete the last active Owner".to_string());
+            }
+        }
+        users.remove(username);
+        drop(users);
+        self.save().map_err(|e| e.to_string())
     }
 
     fn save(&self) -> std::io::Result<()> {
@@ -656,6 +832,69 @@ mod tests {
         // password content (the dummy bcrypt work happens inside).
         assert!(!service.authenticate("ghost", ""));
         assert!(!service.authenticate("ghost", "hunter2"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn multi_user_roles_and_last_owner_protection() {
+        let dir = temp_dir();
+        let service = AuthService::initialize(&dir).unwrap();
+
+        // Initial admin is Owner; cannot demote, disable, or delete last Owner.
+        assert!(service
+            .update_user_access("admin", Some(UserRole::Operator), None, None)
+            .is_err());
+        assert!(service
+            .update_user_access("admin", None, None, Some(true))
+            .is_err());
+        assert!(service.delete_user("admin").is_err());
+
+        // Create an Operator scoped to one instance.
+        let op = service
+            .create_user(
+                "alice",
+                "password123",
+                UserRole::Operator,
+                Some(vec!["inst-1".to_string()]),
+                true,
+            )
+            .unwrap();
+        assert_eq!(op.role, UserRole::Operator);
+        assert!(op.must_change_password);
+        assert!(service.authenticate("alice", "password123"));
+        assert!(op.role.can_access_instance(&op.allowed_instances, "inst-1"));
+        assert!(!op.role.can_access_instance(&op.allowed_instances, "inst-2"));
+
+        // Disabling prevents authentication.
+        service
+            .update_user_access("alice", None, None, Some(true))
+            .unwrap();
+        assert!(!service.authenticate("alice", "password123"));
+
+        // Deleting non-last-owner works.
+        service.delete_user("alice").unwrap();
+        assert!(service.get_user("alice").is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invite_lifecycle_round_trip() {
+        let dir = temp_dir();
+        let registry = crate::auth::invites::InviteRegistry::initialize(&dir).unwrap();
+        let invite = registry
+            .create_invite("admin", UserRole::Moderator, Some(vec!["smp".to_string()]), 24)
+            .unwrap();
+        let now = chrono::Utc::now().timestamp();
+        assert!(invite.is_available(now));
+        assert_eq!(invite.role, UserRole::Moderator);
+
+        registry.mark_used(&invite.token, "bob").unwrap();
+        assert!(registry.mark_used(&invite.token, "charlie").is_err());
+        let fetched = registry.get_invite(&invite.token).unwrap();
+        assert_eq!(fetched.used_by.as_deref(), Some("bob"));
+        assert!(!fetched.is_available(now));
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

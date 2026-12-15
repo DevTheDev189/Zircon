@@ -23,7 +23,12 @@ const cameraX = ref(0);
 const cameraZ = ref(0);
 const zoom = ref(1.0);
 const cursorBlock = ref({ x: 0, z: 0 });
-const tileCache = new Map<string, HTMLImageElement | 'loading' | 'error'>();
+const tileCache = new Map<string, HTMLImageElement | 'loading' | 'empty' | 'error'>();
+const existingRegions = new Set<string>();
+let regionsLoaded = false;
+const MAX_CONCURRENT_TILES = 6;
+let activeTileFetches = 0;
+const tileQueue: Array<{ instanceId: string; rx: number; rz: number; key: string; dist: number; retries: number }> = [];
 let isDragging = false;
 let lastPointer = { x: 0, y: 0 };
 let rafId: number | null = null;
@@ -68,6 +73,10 @@ function drawMap() {
   const minRz = Math.floor(minBlockZ / regionBlocks);
   const maxRz = Math.floor(maxBlockZ / regionBlocks);
 
+  const centerRx = cameraX.value / regionBlocks;
+  const centerRz = cameraZ.value / regionBlocks;
+  const toQueue: Array<{ instanceId: string; rx: number; rz: number; key: string; dist: number }> = [];
+
   for (let rx = minRx; rx <= maxRx; rx++) {
     for (let rz = minRz; rz <= maxRz; rz++) {
       const screenX = halfW + (rx * regionBlocks - cameraX.value) * pxPerBlock;
@@ -79,8 +88,21 @@ function drawMap() {
         ctx.imageSmoothingEnabled = zoom.value < 2;
         ctx.drawImage(cached, screenX, screenY, tilePx, tilePx);
       } else if (!cached) {
-        loadTile(props.instance.id, rx, rz, key);
+        if (regionsLoaded && existingRegions.size > 0 && !existingRegions.has(`${rx},${rz}`)) {
+          tileCache.set(key, 'empty');
+          continue;
+        }
+        const dx = rx - centerRx;
+        const dz = rz - centerRz;
+        toQueue.push({ instanceId: props.instance.id, rx, rz, key, dist: dx * dx + dz * dz });
       }
+    }
+  }
+
+  if (toQueue.length) {
+    toQueue.sort((a, b) => a.dist - b.dist);
+    for (const item of toQueue) {
+      enqueueTile(item.instanceId, item.rx, item.rz, item.key, item.dist, 0);
     }
   }
 
@@ -108,27 +130,79 @@ function scheduleDraw() {
   });
 }
 
-async function loadTile(instanceId: string, rx: number, rz: number, key: string) {
+function enqueueTile(
+  instanceId: string,
+  rx: number,
+  rz: number,
+  key: string,
+  dist: number,
+  retries: number
+) {
+  if (tileCache.get(key)) return;
   tileCache.set(key, 'loading');
+  tileQueue.push({ instanceId, rx, rz, key, dist, retries });
+  pumpTileQueue();
+}
+
+function pumpTileQueue() {
+  while (activeTileFetches < MAX_CONCURRENT_TILES && tileQueue.length > 0) {
+    const next = tileQueue.shift();
+    if (!next) break;
+    activeTileFetches++;
+    void loadTile(next.instanceId, next.rx, next.rz, next.key, next.dist, next.retries).finally(() => {
+      activeTileFetches--;
+      pumpTileQueue();
+    });
+  }
+}
+
+async function loadTile(
+  instanceId: string,
+  rx: number,
+  rz: number,
+  key: string,
+  dist: number,
+  retries: number
+) {
   try {
     const seedParam = seedInput.value.trim() ? `&seed=${encodeURIComponent(seedInput.value.trim())}` : '';
     const res = await fetch(`/api/instances/${instanceId}/world-map/tile?rx=${rx}&rz=${rz}${seedParam}`, {
       headers: { Authorization: `Bearer ${getToken()}` },
     });
+    if (res.status === 204) {
+      tileCache.set(key, 'empty');
+      return;
+    }
     if (!res.ok) {
-      tileCache.set(key, 'error');
+      if (retries < 2) {
+        tileCache.delete(key);
+        setTimeout(() => enqueueTile(instanceId, rx, rz, key, dist, retries + 1), 350 * (retries + 1));
+      } else {
+        tileCache.set(key, 'error');
+      }
       return;
     }
     const blob = await res.blob();
+    if (!blob.size) {
+      tileCache.set(key, 'empty');
+      return;
+    }
     const img = new Image();
     img.onload = () => {
       tileCache.set(key, img);
       scheduleDraw();
     };
-    img.onerror = () => tileCache.set(key, 'error');
+    img.onerror = () => {
+      tileCache.set(key, 'error');
+    };
     img.src = URL.createObjectURL(blob);
   } catch {
-    tileCache.set(key, 'error');
+    if (retries < 2) {
+      tileCache.delete(key);
+      setTimeout(() => enqueueTile(instanceId, rx, rz, key, dist, retries + 1), 350 * (retries + 1));
+    } else {
+      tileCache.set(key, 'error');
+    }
   }
 }
 
@@ -200,6 +274,24 @@ async function paintAtCursor() {
   }
 }
 
+async function fetchExistingRegions() {
+  if (!props.instance) return;
+  existingRegions.clear();
+  regionsLoaded = false;
+  try {
+    const seedParam = seedInput.value.trim() ? `?seed=${encodeURIComponent(seedInput.value.trim())}` : '';
+    const res = await api<{ regions?: Array<{ rx: number; rz: number }> }>(
+      `/api/instances/${props.instance.id}/world-map/regions${seedParam}`
+    );
+    for (const r of res.regions || []) {
+      existingRegions.add(`${r.rx},${r.rz}`);
+    }
+    regionsLoaded = true;
+  } catch {
+    regionsLoaded = false;
+  }
+}
+
 async function loadWorldData() {
   if (!props.instance) return;
   try {
@@ -208,6 +300,8 @@ async function loadWorldData() {
     ).catch(() => ({ properties: {} as Record<string, string> }));
     seedInput.value = propsRes.properties?.['level-seed'] || '';
     tileCache.clear();
+    tileQueue.length = 0;
+    await fetchExistingRegions();
     scheduleDraw();
   } catch {
     /* ignore */
@@ -216,6 +310,8 @@ async function loadWorldData() {
 
 async function applySeedPreview() {
   tileCache.clear();
+  tileQueue.length = 0;
+  await fetchExistingRegions();
   scheduleDraw();
 }
 

@@ -5,7 +5,7 @@
     <button
       type="button"
       class="zirky-fab"
-      :class="{ 'is-open': open }"
+      :class="{ 'is-open': open, 'is-hide-mobile-fab': hideMobileFab }"
       :title="open ? 'Close Zirky Chat (Ctrl+/)' : 'Ask Zirky AI (Ctrl+/)'"
       aria-label="Toggle Zirky AI Chat"
       @click="open = !open"
@@ -163,6 +163,7 @@ const props = withDefaults(
   defineProps<{
     enabled?: boolean;
     configured?: boolean;
+    hideMobileFab?: boolean;
     contextLabel?: string;
     hasAlert?: boolean;
     quickPrompts?: string[];
@@ -171,6 +172,7 @@ const props = withDefaults(
   {
     enabled: true,
     configured: true,
+    hideMobileFab: false,
     contextLabel: 'Zircon Copilot',
     hasAlert: false,
     quickPrompts: () => [
@@ -250,13 +252,19 @@ function onZirkyDiagnoseEvent(e: Event) {
   sendPrompt(ce.detail?.prompt || 'Check why my server crashed');
 }
 
+function onZirkyToggleEvent() {
+  open.value = !open.value;
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('zircon:zirky-diagnose', onZirkyDiagnoseEvent);
+  window.addEventListener('zircon:zirky-toggle', onZirkyToggleEvent);
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('zircon:zirky-diagnose', onZirkyDiagnoseEvent);
+  window.removeEventListener('zircon:zirky-toggle', onZirkyToggleEvent);
 });
 </script>
 
@@ -571,5 +579,17 @@ onUnmounted(() => {
 .zirky-panel-leave-to {
   opacity: 0;
   transform: translateY(10px) scale(0.97);
+}
+
+@media (max-width: 767px) {
+  .zirky-fab.is-hide-mobile-fab {
+    display: none;
+  }
+  .zirky-chat-panel {
+    top: 64px;
+    right: 12px;
+    bottom: auto;
+    height: min(520px, calc(100vh - 140px));
+  }
 }
 </style>

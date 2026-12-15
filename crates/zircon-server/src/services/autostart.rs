@@ -7,10 +7,36 @@
 //! and avoiding manual `shell:startup` workarounds.
 
 use std::env;
+use std::path::Path;
 use std::process::Command;
 
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const VALUE_NAME: &str = "ZirconServer";
+
+/// Builds the Registry Run command string, pinning `--work-dir` so Windows login
+/// startup (which defaults CWD to System32) still finds `server-data` and `.env`.
+pub fn build_autostart_command(exe_path: &Path, work_dir: &Path) -> Result<String, String> {
+    let exe_str = exe_path
+        .to_str()
+        .ok_or_else(|| "Invalid UTF-8 in executable path".to_string())?;
+    let dir_str = work_dir
+        .to_str()
+        .ok_or_else(|| "Invalid UTF-8 in working directory path".to_string())?;
+    Ok(format!("\"{exe_str}\" --work-dir \"{dir_str}\""))
+}
+
+fn resolve_work_dir(exe_path: &Path) -> std::path::PathBuf {
+    if let Ok(cwd) = env::current_dir() {
+        if cwd.join("server-data").exists() || cwd.join(".env").exists() {
+            return cwd;
+        }
+    }
+    exe_path
+        .parent()
+        .map(Path::to_path_buf)
+        .or_else(|| env::current_dir().ok())
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
 
 /// Returns `true` if Zircon Server is configured to run on user login.
 pub fn is_autostart_enabled() -> bool {
@@ -38,10 +64,8 @@ pub fn enable_autostart() -> Result<(), String> {
     {
         let current_exe = env::current_exe()
             .map_err(|e| format!("Failed to get current executable path: {e}"))?;
-        let exe_str = current_exe.to_str()
-            .ok_or_else(|| "Invalid UTF-8 in executable path".to_string())?;
-
-        let command_str = format!("\"{exe_str}\"");
+        let work_dir = resolve_work_dir(&current_exe);
+        let command_str = build_autostart_command(&current_exe, &work_dir)?;
 
         let status = Command::new("reg")
             .args(["add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &command_str, "/f"])
@@ -83,5 +107,22 @@ pub fn disable_autostart() -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn build_autostart_command_includes_quoted_exe_and_work_dir() {
+        let exe = PathBuf::from(r"C:\Program Files\Zircon\zircon-server.exe");
+        let dir = PathBuf::from(r"C:\Program Files\Zircon");
+        let cmd = build_autostart_command(&exe, &dir).unwrap();
+        assert_eq!(
+            cmd,
+            r#""C:\Program Files\Zircon\zircon-server.exe" --work-dir "C:\Program Files\Zircon""#
+        );
     }
 }

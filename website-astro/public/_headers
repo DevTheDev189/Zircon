@@ -1,0 +1,24 @@
+# Global security & SEO headers
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# CSS and JavaScript: always revalidate immediately so updates reflect instantly
+/assets/css/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Cache images & media
+/assets/img/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=600
+
+# HTML pages: always revalidate immediately
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/
+  Cache-Control: public, max-age=0, must-revalidate

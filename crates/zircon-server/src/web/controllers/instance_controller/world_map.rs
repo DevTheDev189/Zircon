@@ -100,6 +100,67 @@ pub async fn preview_instance_seed(
 }
 
 #[derive(Debug, Deserialize)]
+pub struct RegionsQueryParams {
+    #[serde(default)]
+    pub seed: Option<String>,
+    #[serde(default)]
+    pub dimension: Option<zircon_core::world::Dimension>,
+}
+
+/// GET /api/instances/{id}/world-map/regions — lists all existing r.X.Z.mca region coordinates.
+pub async fn list_world_map_regions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(params): Query<RegionsQueryParams>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dim = params.dimension.unwrap_or(zircon_core::world::Dimension::Overworld);
+    let instance_dir = state.instances.get_instance_dir(&id);
+    let server_dir = instance_dir.join("server");
+    let src_root = if server_dir.exists() {
+        server_dir
+    } else {
+        instance_dir.clone()
+    };
+
+    let mut search_dirs: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(r_dir) = crate::services::preview::WorldPreviewService::find_region_dir(&instance_dir, &src_root, dim) {
+        search_dirs.push(r_dir);
+    }
+    if let Some(ref s) = params.seed.as_deref().filter(|s| !s.trim().is_empty()) {
+        let seed_cache_dir = instance_dir.join(".cache").join("world-seeds").join(s.trim());
+        if let Some(r_dir) = crate::services::preview::WorldPreviewService::find_region_dir(&seed_cache_dir, &seed_cache_dir, dim) {
+            search_dirs.push(r_dir);
+        }
+    }
+    let default_cache_dir = instance_dir.join(".cache").join("world-seeds").join("default");
+    if let Some(r_dir) = crate::services::preview::WorldPreviewService::find_region_dir(&default_cache_dir, &default_cache_dir, dim) {
+        search_dirs.push(r_dir);
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut regions = Vec::new();
+    for dir in search_dirs {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if let Some(rest) = name.strip_prefix("r.").and_then(|s| s.strip_suffix(".mca")) {
+                    let mut parts = rest.split('.');
+                    if let (Some(rx_s), Some(rz_s), None) = (parts.next(), parts.next(), parts.next()) {
+                        if let (Ok(rx), Ok(rz)) = (rx_s.parse::<i32>(), rz_s.parse::<i32>()) {
+                            if seen.insert((rx, rz)) {
+                                regions.push(serde_json::json!({ "rx": rx, "rz": rz }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(Json(serde_json::json!({ "regions": regions })))
+}
+
+#[derive(Debug, Deserialize)]
 pub struct TileQueryParams {
     pub rx: i32,
     pub rz: i32,
@@ -228,9 +289,16 @@ pub async fn get_world_map_tile(
         }
     }
 
-    // Cache miss or invalidated: render region tile
+    // Cache miss or invalidated: render region tile off the async worker thread
     tracing::info!("[WorldGen Tile] Rendering tile r.{}.{}.mca for instance {} from {:?}", params.rx, params.rz, id, region_dir);
-    let tile_bytes = zircon_core::world::renderer::render_region_tile(&region_dir, params.rx, params.rz, dim);
+    let r_dir_clone = region_dir.clone();
+    let rx = params.rx;
+    let rz = params.rz;
+    let tile_bytes = tokio::task::spawn_blocking(move || {
+        zircon_core::world::renderer::render_region_tile(&r_dir_clone, rx, rz, dim)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Tile render task failed: {e}")))?;
     match tile_bytes {
         Some(bytes) => {
             tracing::info!("[WorldGen Tile] Successfully rendered tile r.{}.{}.png for instance {} ({} bytes)", params.rx, params.rz, id, bytes.len());

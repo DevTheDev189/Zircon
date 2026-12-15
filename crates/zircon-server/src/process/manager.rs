@@ -27,23 +27,40 @@ use crate::process::console::ConsoleStreamHandler;
 use crate::process::driver::{ProcessDriver, ProcessLaunchOptions, ProcessLimits};
 
 /// Detects the expected Java runtime version based on Minecraft release number.
+///
+/// Supports both legacy `1.<minor>[.<patch>]` releases (1.16→8, 1.17–1.20.4→17,
+/// 1.20.5–1.21.x→21) and Mojang's year-based `26.x+` releases (→25).
 pub fn detect_java_version(mc_version: &str) -> u8 {
-    let parts: Vec<&str> = mc_version.split('.').collect();
-    if parts.len() >= 2 {
-        if let Ok(minor) = parts[1].parse::<u32>() {
-            if minor <= 16 {
-                return 8;
-            } else if minor <= 20 {
-                if minor == 20 && parts.len() >= 3 {
-                    if let Ok(patch) = parts[2].parse::<u32>() {
-                        if patch >= 5 {
-                            return 21;
+    let parts: Vec<&str> = mc_version.trim().split('.').collect();
+    let parse_leading_u32 = |s: &str| -> Option<u32> {
+        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.is_empty() {
+            None
+        } else {
+            digits.parse::<u32>().ok()
+        }
+    };
+
+    if let Some(major) = parts.first().and_then(|s| parse_leading_u32(s)) {
+        if major >= 26 {
+            return 25;
+        }
+        if major == 1 && parts.len() >= 2 {
+            if let Some(minor) = parse_leading_u32(parts[1]) {
+                if minor <= 16 {
+                    return 8;
+                } else if minor <= 20 {
+                    if minor == 20 && parts.len() >= 3 {
+                        if let Some(patch) = parse_leading_u32(parts[2]) {
+                            if patch >= 5 {
+                                return 21;
+                            }
                         }
                     }
+                    return 17;
+                } else {
+                    return 21;
                 }
-                return 17;
-            } else {
-                return 21;
             }
         }
     }
@@ -1025,5 +1042,9 @@ mod tests {
         assert_eq!(detect_java_version("1.20.6"), 21);
         assert_eq!(detect_java_version("1.21.1"), 21);
         assert_eq!(detect_java_version("1.21.4"), 21);
+        assert_eq!(detect_java_version("26.1"), 25);
+        assert_eq!(detect_java_version("26.2"), 25);
+        assert_eq!(detect_java_version("26.3"), 25);
+        assert_eq!(detect_java_version("26.1-snapshot-1"), 25);
     }
 }
