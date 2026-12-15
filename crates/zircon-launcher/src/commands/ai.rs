@@ -378,3 +378,74 @@ pub async fn zirky_chat(
 
     run_zirky_chat(&cfg, &messages, &context, exec_local).await
 }
+
+fn sanitize_launcher_session_id(raw: &str) -> Option<String> {
+    let clean: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(64)
+        .collect();
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+fn launcher_zirky_sessions_dir() -> std::path::PathBuf {
+    crate::paths::mcmanager_dir().join("zirky_sessions")
+}
+
+#[tauri::command]
+pub async fn zirky_list_sessions() -> Result<Vec<serde_json::Value>, String> {
+    let dir = launcher_zirky_sessions_dir();
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut sessions: Vec<serde_json::Value> = Vec::new();
+    let entries = std::fs::read_dir(&dir).map_err(|e| format!("Failed to read sessions dir: {e}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                sessions.push(val);
+            }
+        }
+    }
+    sessions.sort_by(|a, b| {
+        let ta = a["updatedAt"].as_i64().unwrap_or(0);
+        let tb = b["updatedAt"].as_i64().unwrap_or(0);
+        tb.cmp(&ta)
+    });
+    sessions.truncate(50);
+    Ok(sessions)
+}
+
+#[tauri::command]
+pub async fn zirky_save_session(mut session: serde_json::Value) -> Result<(), String> {
+    let raw_id = session["id"].as_str().unwrap_or("");
+    let id = sanitize_launcher_session_id(raw_id)
+        .ok_or_else(|| "Invalid session id".to_string())?;
+    session["id"] = serde_json::json!(id);
+    let dir = launcher_zirky_sessions_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create sessions dir: {e}"))?;
+    let path = dir.join(format!("{id}.json"));
+    let body = serde_json::to_string_pretty(&session)
+        .map_err(|e| format!("Failed to serialize session: {e}"))?;
+    std::fs::write(&path, body).map_err(|e| format!("Failed to write session: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn zirky_delete_session(id: String) -> Result<(), String> {
+    let clean = sanitize_launcher_session_id(&id)
+        .ok_or_else(|| "Invalid session id".to_string())?;
+    let path = launcher_zirky_sessions_dir().join(format!("{clean}.json"));
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    Ok(())
+}

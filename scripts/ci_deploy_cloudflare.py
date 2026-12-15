@@ -272,7 +272,10 @@ def main():
         deploy_target = "website"
         if astro_dir.exists():
             print("  Building Astro static site in website-astro/...")
-            subprocess.run(["npm", "ci"], cwd=str(astro_dir), env=env, check=True)
+            ci_res = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=str(astro_dir), env=env)
+            if ci_res.returncode != 0:
+                print("  npm ci failed; falling back to npm install...", flush=True)
+                subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=str(astro_dir), env=env, check=True)
             subprocess.run(["npm", "run", "build"], cwd=str(astro_dir), env=env, check=True)
             deploy_target = "website-astro/dist"
 
@@ -286,9 +289,8 @@ def main():
             "--commit-dirty=true"
         ], env=env)
         if res.returncode != 0:
-            print("WARNING: Wrangler Pages deployment failed with non-zero exit code.", file=sys.stderr)
-        else:
-            print("  -> Website successfully deployed to Cloudflare Pages (Production)!")
+            raise RuntimeError(f"Wrangler Pages deployment failed with exit code {res.returncode}")
+        print("  -> Website successfully deployed to Cloudflare Pages (Production)!")
     else:
         print("\n[4/4] SKIPPED Pages Deploy: CLOUDFLARE_API_TOKEN or ACCOUNT_ID missing.")
 

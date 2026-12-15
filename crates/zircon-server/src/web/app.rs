@@ -9,6 +9,7 @@ use std::sync::Arc;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Request};
 use axum::http::{header, StatusCode};
 use axum::middleware;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
@@ -375,6 +376,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/mcp/tools", get(mcp_list_tools))
         .route("/api/mcp", post(mcp_dispatch))
         .route("/api/ai/models", post(ai_list_models))
+        .route("/api/ai/chat", post(ai_chat))
+        .route("/api/ai/chat/stream", post(ai_chat_stream))
+        .route("/api/ai/sessions", get(ai_list_sessions).post(ai_save_session))
+        .route("/api/ai/sessions/:id", delete(ai_delete_session))
         // Multi-instance API
         .route(
             "/api/instances/import/analyze",
@@ -772,9 +777,9 @@ async fn spa_index() -> impl IntoResponse {
 async fn ai_list_models(
     axum::Json(payload): axum::Json<serde_json::Value>,
 ) -> Result<axum::Json<serde_json::Value>, ApiError> {
-    let provider = payload["provider"]
+    let mut provider = payload["provider"]
         .as_str()
-        .unwrap_or("openai")
+        .unwrap_or("openrouter")
         .trim()
         .to_ascii_lowercase();
     let api_key = payload["apiKey"]
@@ -782,10 +787,14 @@ async fn ai_list_models(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
+    if api_key.as_deref().is_some_and(|k| k.starts_with("sk-or-")) && provider == "openai" {
+        provider = "openrouter".to_string();
+    }
     let custom_base = payload["baseUrl"]
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .filter(|s| !(provider == "openrouter" && s.contains("api.openai.com")))
         .map(|s| s.trim_end_matches('/').to_string());
 
     let client = reqwest::Client::builder()
@@ -806,12 +815,29 @@ async fn ai_list_models(
                 .json()
                 .await
                 .map_err(|e| ApiError::BadGateway(format!("Invalid OpenRouter JSON: {e}")))?;
-            models.push(serde_json::json!({ "id": "openrouter/auto", "name": "OpenRouter Auto (Best Available)" }));
+            models.push(serde_json::json!({
+                "id": "openrouter/auto",
+                "name": "OpenRouter Auto (Best Available)",
+                "contextLength": null,
+                "isFree": false,
+                "promptPrice": null
+            }));
             if let Some(arr) = val["data"].as_array() {
-                for item in arr.iter().take(150) {
+                for item in arr.iter().take(400) {
                     if let Some(id) = item["id"].as_str() {
                         let name = item["name"].as_str().unwrap_or(id);
-                        models.push(serde_json::json!({ "id": id, "name": name }));
+                        let context_length = item["context_length"].as_u64();
+                        let prompt_price = item["pricing"]["prompt"].as_str();
+                        let completion_price = item["pricing"]["completion"].as_str();
+                        let is_free = id.ends_with(":free")
+                            || (prompt_price == Some("0") && completion_price == Some("0"));
+                        models.push(serde_json::json!({
+                            "id": id,
+                            "name": name,
+                            "contextLength": context_length,
+                            "isFree": is_free,
+                            "promptPrice": prompt_price
+                        }));
                     }
                 }
             }
@@ -886,6 +912,488 @@ async fn ai_list_models(
     }
 
     Ok(axum::Json(serde_json::json!({ "models": models })))
+}
+
+struct PreparedAiChat {
+    provider: String,
+    api_key: Option<String>,
+    model: String,
+    endpoint: String,
+    tools: crate::ai::ZirconMcpTools,
+    tool_defs: Vec<serde_json::Value>,
+    messages: Vec<serde_json::Value>,
+}
+
+fn prepare_ai_chat(
+    state: &AppState,
+    payload: &serde_json::Value,
+) -> Result<PreparedAiChat, ApiError> {
+    let mut provider = payload["provider"]
+        .as_str()
+        .unwrap_or("openrouter")
+        .trim()
+        .to_ascii_lowercase();
+    let api_key = payload["apiKey"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if api_key.as_deref().is_some_and(|k| k.starts_with("sk-or-")) && provider == "openai" {
+        provider = "openrouter".to_string();
+    }
+    let custom_base = payload["baseUrl"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter(|s| !(provider == "openrouter" && s.contains("api.openai.com")))
+        .map(|s| s.trim_end_matches('/').to_string());
+    let model = payload["model"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(match provider.as_str() {
+            "openai" => "gpt-4o-mini",
+            "lmstudio" => "local-model",
+            "ollama" => "llama3.2",
+            _ => "openrouter/auto",
+        })
+        .to_string();
+    let instance_id = payload["instanceId"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let base_url = match provider.as_str() {
+        "openai" => custom_base.unwrap_or_else(|| "https://api.openai.com/v1".to_string()),
+        "lmstudio" => custom_base.unwrap_or_else(|| "http://127.0.0.1:1234/v1".to_string()),
+        "ollama" => custom_base.unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string()),
+        _ => custom_base.unwrap_or_else(|| "https://openrouter.ai/api/v1".to_string()),
+    };
+
+    if matches!(provider.as_str(), "openrouter" | "openai") && api_key.is_none() {
+        return Err(ApiError::BadRequest(format!(
+            "An API key is required for {provider}. Configure it in App Settings -> Zirky AI."
+        )));
+    }
+
+    let tools = crate::ai::ZirconMcpTools::new(
+        state.instances.clone(),
+        state.mods.clone(),
+        state.curseforge_api_key.clone(),
+    );
+    let tool_defs: Vec<serde_json::Value> = crate::ai::ZirconMcpTools::tool_definitions()
+        .into_iter()
+        .map(|t| {
+            serde_json::json!({
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.input_schema,
+                }
+            })
+        })
+        .collect();
+
+    let ctx_note = instance_id
+        .map(|id| format!(" Currently selected server instanceId: '{id}'."))
+        .unwrap_or_default();
+    let mut messages = vec![serde_json::json!({
+        "role": "system",
+        "content": format!(
+            "You are Zirky, a helpful, concise Minecraft Server Manager assistant inside Zircon. Zircon lets admins configure both Server-Side and Client-Side mods on an instance (each mod has a side: 'server', 'client', or 'both'): 'server'-only mods run strictly on the server, while any mods marked as 'client' or 'both' are included in the server's Bill of Materials manifest and automatically downloaded to players' local mods folders by Zircon Launcher when they join. Use the provided tools when inspecting server status, crash logs, mods, players, or making requested changes.{ctx_note}"
+        )
+    })];
+    if let Some(arr) = payload["messages"].as_array() {
+        for m in arr {
+            if let (Some(role), Some(content)) = (m["role"].as_str(), m["content"].as_str()) {
+                messages.push(serde_json::json!({ "role": role, "content": content }));
+            }
+        }
+    }
+
+    Ok(PreparedAiChat {
+        provider,
+        api_key,
+        model,
+        endpoint: format!("{base_url}/chat/completions"),
+        tools,
+        tool_defs,
+        messages,
+    })
+}
+
+/// Proxies Zirky AI chat to OpenRouter, OpenAI, LM Studio, or Ollama with an
+/// autonomous MCP tool-calling loop (up to 4 iterations).
+async fn ai_chat(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::Json(payload): axum::Json<serde_json::Value>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let mut ctx = prepare_ai_chat(&state, &payload)?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(45))
+        .build()
+        .map_err(|e| ApiError::Internal(format!("HTTP client error: {e}")))?;
+
+    let mut tool_events: Vec<serde_json::Value> = Vec::new();
+
+    for _ in 0..4 {
+        let mut req = client.post(&ctx.endpoint).json(&serde_json::json!({
+            "model": ctx.model,
+            "messages": ctx.messages,
+            "tools": ctx.tool_defs,
+        }));
+        if let Some(ref key) = ctx.api_key {
+            req = req.bearer_auth(key);
+        }
+        if ctx.provider == "openrouter" {
+            req = req
+                .header("HTTP-Referer", "https://zirconmc.net")
+                .header("X-Title", "Zircon Server Manager");
+        }
+
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| ApiError::BadGateway(format!("AI provider request failed: {e}")))?;
+        let status = resp.status();
+        let body: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| ApiError::BadGateway(format!("Invalid AI response JSON: {e}")))?;
+        if !status.is_success() {
+            let err_msg = body["error"]["message"]
+                .as_str()
+                .unwrap_or("AI provider returned an error");
+            tracing::warn!(
+                provider = %ctx.provider,
+                endpoint = %ctx.endpoint,
+                model = %ctx.model,
+                status = %status,
+                error = %err_msg,
+                "Zirky AI upstream request failed"
+            );
+            return Err(ApiError::BadGateway(format!("{err_msg} (HTTP {status})")));
+        }
+
+        let msg = &body["choices"][0]["message"];
+        if let Some(calls) = msg["tool_calls"].as_array().filter(|c| !c.is_empty()) {
+            ctx.messages.push(msg.clone());
+            for call in calls {
+                let call_id = call["id"].as_str().unwrap_or("call_0");
+                let name = call["function"]["name"].as_str().unwrap_or_default().to_string();
+                let raw_args = call["function"]["arguments"].as_str().unwrap_or("{}");
+                let arguments = serde_json::from_str::<serde_json::Value>(raw_args)
+                    .unwrap_or_else(|_| serde_json::json!({}));
+
+                let result = ctx
+                    .tools
+                    .execute_tool(crate::ai::McpToolCall {
+                        name: name.clone(),
+                        arguments,
+                    })
+                    .await;
+                tool_events.push(serde_json::json!({
+                    "tool": name,
+                    "success": result.success,
+                    "summary": if result.success { "Executed" } else { result.error.as_deref().unwrap_or("Failed") },
+                }));
+                let tool_text = serde_json::to_string(&result).unwrap_or_default();
+                ctx.messages.push(serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": tool_text,
+                }));
+            }
+            continue;
+        }
+
+        let reply = msg["content"]
+            .as_str()
+            .unwrap_or("Done.")
+            .to_string();
+        return Ok(axum::Json(serde_json::json!({
+            "reply": reply,
+            "toolEvents": tool_events,
+        })));
+    }
+
+    Ok(axum::Json(serde_json::json!({
+        "reply": "Reached tool-call limit while inspecting your server.",
+        "toolEvents": tool_events,
+    })))
+}
+
+/// Streams Zirky AI chat token-by-token over SSE, executing MCP tool calls between turns.
+async fn ai_chat_stream(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::Json(payload): axum::Json<serde_json::Value>,
+) -> Result<Sse<impl tokio_stream::Stream<Item = Result<Event, std::convert::Infallible>>>, ApiError> {
+    let mut ctx = prepare_ai_chat(&state, &payload)?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|e| ApiError::Internal(format!("HTTP client error: {e}")))?;
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, std::convert::Infallible>>(64);
+
+    tokio::spawn(async move {
+        let send_err = |tx: &tokio::sync::mpsc::Sender<Result<Event, std::convert::Infallible>>, msg: String| {
+            let tx = tx.clone();
+            async move {
+                let _ = tx
+                    .send(Ok(Event::default()
+                        .event("error")
+                        .data(serde_json::json!({ "error": msg }).to_string())))
+                    .await;
+            }
+        };
+
+        for _ in 0..4 {
+            let mut req = client.post(&ctx.endpoint).json(&serde_json::json!({
+                "model": ctx.model,
+                "messages": ctx.messages,
+                "tools": ctx.tool_defs,
+                "stream": true,
+            }));
+            if let Some(ref key) = ctx.api_key {
+                req = req.bearer_auth(key);
+            }
+            if ctx.provider == "openrouter" {
+                req = req
+                    .header("HTTP-Referer", "https://zirconmc.net")
+                    .header("X-Title", "Zircon Server Manager");
+            }
+
+            let mut resp = match req.send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    send_err(&tx, format!("AI provider request failed: {e}")).await;
+                    return;
+                }
+            };
+
+            let status = resp.status();
+            if !status.is_success() {
+                let body_text = resp.text().await.unwrap_or_default();
+                let parsed = serde_json::from_str::<serde_json::Value>(&body_text).ok();
+                let err_msg = parsed
+                    .as_ref()
+                    .and_then(|v| v["error"]["message"].as_str())
+                    .unwrap_or("AI provider returned an error");
+                tracing::warn!(
+                    provider = %ctx.provider,
+                    endpoint = %ctx.endpoint,
+                    model = %ctx.model,
+                    status = %status,
+                    error = %err_msg,
+                    "Zirky AI streaming upstream request failed"
+                );
+                send_err(&tx, format!("{err_msg} (HTTP {status})")).await;
+                return;
+            }
+
+            #[derive(Default)]
+            struct AccCall {
+                id: String,
+                name: String,
+                arguments: String,
+            }
+            let mut acc_calls: std::collections::BTreeMap<usize, AccCall> =
+                std::collections::BTreeMap::new();
+            let mut buffer = String::new();
+
+            loop {
+                match resp.chunk().await {
+                    Ok(Some(bytes)) => {
+                        buffer.push_str(&String::from_utf8_lossy(&bytes));
+                        while let Some(pos) = buffer.find('\n') {
+                            let line = buffer[..pos].trim_end_matches('\r').to_string();
+                            buffer.drain(..=pos);
+                            let Some(data) = line.strip_prefix("data:") else {
+                                continue;
+                            };
+                            let data = data.trim();
+                            if data == "[DONE]" || data.is_empty() {
+                                continue;
+                            }
+                            let Ok(val) = serde_json::from_str::<serde_json::Value>(data) else {
+                                continue;
+                            };
+                            let delta = &val["choices"][0]["delta"];
+                            if let Some(text) = delta["content"].as_str().filter(|s| !s.is_empty()) {
+                                let _ = tx
+                                    .send(Ok(Event::default()
+                                        .event("token")
+                                        .data(serde_json::json!({ "text": text }).to_string())))
+                                    .await;
+                            }
+                            if let Some(tcs) = delta["tool_calls"].as_array() {
+                                for tc in tcs {
+                                    let idx = tc["index"].as_u64().unwrap_or(0) as usize;
+                                    let entry = acc_calls.entry(idx).or_default();
+                                    if let Some(id) = tc["id"].as_str() {
+                                        entry.id.push_str(id);
+                                    }
+                                    if let Some(name) = tc["function"]["name"].as_str() {
+                                        entry.name.push_str(name);
+                                    }
+                                    if let Some(args) = tc["function"]["arguments"].as_str() {
+                                        entry.arguments.push_str(args);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(e) => {
+                        send_err(&tx, format!("Stream interrupted: {e}")).await;
+                        return;
+                    }
+                }
+            }
+
+            if acc_calls.is_empty() {
+                let _ = tx.send(Ok(Event::default().event("done").data("{}"))).await;
+                return;
+            }
+
+            let tool_calls_json: Vec<serde_json::Value> = acc_calls
+                .values()
+                .map(|c| {
+                    serde_json::json!({
+                        "id": if c.id.is_empty() { "call_0" } else { &c.id },
+                        "type": "function",
+                        "function": {
+                            "name": c.name,
+                            "arguments": if c.arguments.is_empty() { "{}" } else { &c.arguments },
+                        }
+                    })
+                })
+                .collect();
+            ctx.messages.push(serde_json::json!({
+                "role": "assistant",
+                "content": serde_json::Value::Null,
+                "tool_calls": tool_calls_json,
+            }));
+
+            for c in acc_calls.values() {
+                let call_id = if c.id.is_empty() { "call_0" } else { c.id.as_str() };
+                let arguments = serde_json::from_str::<serde_json::Value>(&c.arguments)
+                    .unwrap_or_else(|_| serde_json::json!({}));
+                let result = ctx
+                    .tools
+                    .execute_tool(crate::ai::McpToolCall {
+                        name: c.name.clone(),
+                        arguments,
+                    })
+                    .await;
+                let ev_json = serde_json::json!({
+                    "tool": c.name,
+                    "success": result.success,
+                    "summary": if result.success { "Executed" } else { result.error.as_deref().unwrap_or("Failed") },
+                });
+                let _ = tx
+                    .send(Ok(Event::default().event("tool").data(ev_json.to_string())))
+                    .await;
+                let tool_text = serde_json::to_string(&result).unwrap_or_default();
+                ctx.messages.push(serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": tool_text,
+                }));
+            }
+        }
+
+        let _ = tx.send(Ok(Event::default().event("done").data("{}"))).await;
+    });
+
+    Ok(Sse::new(tokio_stream::wrappers::ReceiverStream::new(rx))
+        .keep_alive(KeepAlive::default()))
+}
+
+fn sanitize_session_id(raw: &str) -> Option<String> {
+    let clean: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(64)
+        .collect();
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+fn zirky_sessions_dir(state: &AppState) -> std::path::PathBuf {
+    state.config.data_dir.join("zirky").join("sessions")
+}
+
+/// Lists saved Zirky chat sessions from `<data_dir>/zirky/sessions/*.json`, newest first.
+async fn ai_list_sessions(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let dir = zirky_sessions_dir(&state);
+    if !dir.exists() {
+        return Ok(axum::Json(serde_json::json!({ "sessions": [] })));
+    }
+    let mut sessions: Vec<serde_json::Value> = Vec::new();
+    let entries = std::fs::read_dir(&dir)
+        .map_err(|e| ApiError::Internal(format!("Failed to read sessions dir: {e}")))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                sessions.push(val);
+            }
+        }
+    }
+    sessions.sort_by(|a, b| {
+        let ta = a["updatedAt"].as_i64().unwrap_or(0);
+        let tb = b["updatedAt"].as_i64().unwrap_or(0);
+        tb.cmp(&ta)
+    });
+    sessions.truncate(50);
+    Ok(axum::Json(serde_json::json!({ "sessions": sessions })))
+}
+
+/// Persists a Zirky chat session JSON file to `<data_dir>/zirky/sessions/<id>.json`.
+async fn ai_save_session(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::Json(mut payload): axum::Json<serde_json::Value>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let raw_id = payload["id"].as_str().unwrap_or("");
+    let id = sanitize_session_id(raw_id)
+        .ok_or_else(|| ApiError::BadRequest("Invalid session id".to_string()))?;
+    payload["id"] = serde_json::json!(id);
+
+    let dir = zirky_sessions_dir(&state);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| ApiError::Internal(format!("Failed to create sessions dir: {e}")))?;
+    let path = dir.join(format!("{id}.json"));
+    let serialized = serde_json::to_string_pretty(&payload)
+        .map_err(|e| ApiError::Internal(format!("Failed to serialize session: {e}")))?;
+    std::fs::write(&path, serialized)
+        .map_err(|e| ApiError::Internal(format!("Failed to write session: {e}")))?;
+
+    Ok(axum::Json(serde_json::json!({ "ok": true, "id": id })))
+}
+
+/// Deletes a saved Zirky chat session from disk.
+async fn ai_delete_session(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::extract::Path(raw_id): axum::extract::Path<String>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let id = sanitize_session_id(&raw_id)
+        .ok_or_else(|| ApiError::BadRequest("Invalid session id".to_string()))?;
+    let path = zirky_sessions_dir(&state).join(format!("{id}.json"));
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    Ok(axum::Json(serde_json::json!({ "ok": true })))
 }
 
 /// Lists all available Zirky MCP tools and their JSON schemas.

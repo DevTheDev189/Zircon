@@ -573,24 +573,24 @@ html[data-ui-scale="1.4"] #app {
   z-index: 1;
 }
 .z-view-stage.is-leaving .z-piece-top {
-  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  transition: transform 0.58s cubic-bezier(0.32, 0.72, 0, 1) !important;
   transform: translate3d(125vw, 0, 0) !important;
 }
 .z-view-stage.is-leaving .z-piece-right {
-  transition: transform 0.64s cubic-bezier(0.32, 0.72, 0, 1) 0.03s !important;
+  transition: transform 0.60s cubic-bezier(0.32, 0.72, 0, 1) 0.02s !important;
   transform: translate3d(125vw, 0, 0) !important;
 }
 .z-view-stage.is-leaving .z-piece-left {
-  transition: transform 0.66s cubic-bezier(0.32, 0.72, 0, 1) 0.06s !important;
+  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1) 0.04s !important;
   transform: translate3d(125vw, 0, 0) !important;
 }
 .z-view-stage.is-leaving .z-piece-bottom {
-  transition: transform 0.68s cubic-bezier(0.32, 0.72, 0, 1) 0.09s !important;
+  transition: transform 0.64s cubic-bezier(0.32, 0.72, 0, 1) 0.06s !important;
   transform: translate3d(125vw, 0, 0) !important;
 }
 .z-view-stage.is-leaving .z-card-stagger {
-  transition: transform 0.62s cubic-bezier(0.32, 0.72, 0, 1) !important;
-  transition-delay: calc(40ms + min(var(--z-stagger, 0), 8) * 35ms) !important;
+  transition: transform 0.54s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  transition-delay: calc(20ms + min(var(--z-stagger, 0), 8) * 17ms) !important;
   transform: translate3d(125vw, 0, 0) !important;
 }
 
@@ -625,7 +625,7 @@ html[data-ui-scale="1.4"] #app {
 }
 .z-view-stage.is-entering .z-card-stagger {
   transition: transform 0.88s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  transition-delay: calc(80ms + min(var(--z-stagger, 0), 8) * 55ms) !important;
+  transition-delay: calc(min(var(--z-stagger, 0), 8) * 55ms) !important;
   transform: translate3d(0, 0, 0) !important;
 }
 

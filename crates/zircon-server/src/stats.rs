@@ -273,18 +273,37 @@ pub struct MetricsSnapshot {
     pub is_server_sleeping: bool,
 }
 
+fn normalize_mount_match_path(path: &Path) -> std::path::PathBuf {
+    let raw = path.to_string_lossy();
+    let stripped = if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw.into_owned()
+    };
+    #[cfg(windows)]
+    {
+        std::path::PathBuf::from(stripped.to_lowercase())
+    }
+    #[cfg(not(windows))]
+    {
+        std::path::PathBuf::from(stripped)
+    }
+}
+
+fn path_matches_mount(data_dir: &Path, mount_point: &Path) -> bool {
+    let norm_data = normalize_mount_match_path(data_dir);
+    let norm_mount = normalize_mount_match_path(mount_point);
+    !norm_mount.as_os_str().is_empty() && norm_data.starts_with(&norm_mount)
+}
+
 fn disk_space(data_dir: &Path) -> (u64, u64) {
     let disks = Disks::new_with_refreshed_list();
     let resolved = std::fs::canonicalize(data_dir).unwrap_or_else(|_| data_dir.to_path_buf());
-    let data_dir_str = resolved.to_string_lossy().to_lowercase();
     if let Some(best) = disks
         .iter()
-        .filter(|disk| {
-            let mount_str = disk.mount_point().to_string_lossy().to_lowercase();
-            let trimmed_mount = mount_str.trim_end_matches(['\\', '/']);
-            data_dir_str.starts_with(&mount_str)
-                || (!trimmed_mount.is_empty() && data_dir_str.starts_with(trimmed_mount))
-        })
+        .filter(|disk| path_matches_mount(&resolved, disk.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())
     {
         return (best.total_space(), best.available_space());
@@ -356,5 +375,16 @@ mod tests {
         assert_eq!(snapshot.max_memory_bytes, 4 * 1024 * 1024 * 1024);
         assert!(snapshot.uptime_seconds > 0);
         assert!(!snapshot.version.is_empty());
+    }
+
+    #[test]
+    fn windows_extended_unc_prefix_matches_drive_mount() {
+        let canonical_win = Path::new(r"\\?\C:\Users\dwinslow\Zircon\data");
+        assert!(path_matches_mount(canonical_win, Path::new(r"C:\")));
+        assert!(!path_matches_mount(canonical_win, Path::new(r"D:\")));
+        assert!(!path_matches_mount(
+            Path::new("/mnt/data2/zircon"),
+            Path::new("/mnt/data")
+        ));
     }
 }

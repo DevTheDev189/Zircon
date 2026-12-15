@@ -20,6 +20,8 @@ export { default as ZWell } from './components/ZWell.vue';
 export { default as ZirkyAvatar } from './components/ZirkyAvatar.vue';
 export {
   default as ZirkyChatWidget,
+  type ZirkyChatSession,
+  type ZirkyStreamCallbacks,
   type ZirkyWidgetMessage,
   type ZirkyWidgetResult,
   type ZirkyWidgetToolEvent,

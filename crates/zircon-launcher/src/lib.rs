@@ -334,11 +334,12 @@ pub fn run() {
             commands::zirky_save_config,
             commands::zirky_list_models,
             commands::zirky_connect_openrouter,
-            commands::zirky_connect_openai_sso,
-            commands::zirky_disconnect_openai_sso,
             commands::zirky_diagnose_crash,
             commands::zirky_architect_modpack,
             commands::zirky_chat,
+            commands::zirky_list_sessions,
+            commands::zirky_save_session,
+            commands::zirky_delete_session,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Zircon launcher");

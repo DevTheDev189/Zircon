@@ -18,11 +18,12 @@ import type { ManagedUser, ServerInstance, UserInvite, UserRole } from '../types
 import { useApi } from '../composables/useApi';
 import { useI18n } from '../composables/useI18n';
 import { showAlert, showConfirm } from '../composables/useAlerts';
+import { PROVIDER_SVG_MAP } from '../assets/providers';
 
 const props = defineProps<{
   open: boolean;
   initialTab?: 'account' | 'appearance' | 'system' | 'zirky' | 'users';
-  focusSection?: 'provider' | 'disable' | 'update' | null;
+  focusSection?: 'provider' | 'local' | 'disable' | 'update' | null;
   instances?: ServerInstance[];
 }>();
 
@@ -38,6 +39,14 @@ const { currentLocale, SUPPORTED_LOCALES, setLocale } = useI18n();
 const activeTab = ref<'account' | 'appearance' | 'system' | 'zirky' | 'users'>('account');
 const isOwner = computed(() => (currentUser.value.role || 'owner') === 'owner');
 
+interface ZirkyModelEntry {
+  id: string;
+  name: string;
+  contextLength?: number | null;
+  isFree?: boolean;
+  promptPrice?: string | null;
+}
+
 // Zirky AI settings (persisted locally for Server Manager)
 const zirkyEnabled = ref(true);
 const zirkyProvider = ref('openrouter');
@@ -45,20 +54,118 @@ const zirkyApiKey = ref('');
 const zirkyModel = ref('');
 const zirkyBaseUrl = ref('');
 const zirkySaveMsg = ref('');
-const zirkyModels = ref<Array<{ id: string; name: string }>>([]);
+const zirkyModels = ref<ZirkyModelEntry[]>([]);
 const zirkyModelsLoading = ref(false);
 const zirkyModelsNote = ref('');
+const zirkyModelSearch = ref('');
+const zirkyVendorFilter = ref<string>('all');
 
-const SERVER_FALLBACK_MODELS: Record<string, Array<{ id: string; name: string }>> = {
+const SERVER_FALLBACK_MODELS: Record<string, ZirkyModelEntry[]> = {
   openrouter: [{ id: 'openrouter/auto', name: 'OpenRouter Auto (Best Available)' }],
-  openai: [
-    { id: 'gpt-4o-mini', name: 'gpt-4o-mini' },
-    { id: 'gpt-4o', name: 'gpt-4o' },
-    { id: 'o4-mini', name: 'o4-mini' },
-  ],
   lmstudio: [{ id: 'local-model', name: 'Loaded LM Studio Model' }],
   ollama: [{ id: 'llama3.2', name: 'llama3.2' }],
 };
+
+const OPENROUTER_VENDOR_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'free', label: 'Free' },
+  { id: 'openai', label: 'OpenAI' },
+  { id: 'anthropic', label: 'Anthropic' },
+  { id: 'google', label: 'Google' },
+  { id: 'meta-llama', label: 'Meta' },
+  { id: 'mistralai', label: 'Mistral' },
+  { id: 'qwen', label: 'Qwen' },
+];
+
+function getVendorMeta(id: string): { key: string; label: string; badgeClass: string; short: string; svg: string } {
+  const prefix = (id.split('/')[0] || '').toLowerCase();
+  if (id === 'openrouter/auto' || prefix === 'openrouter') {
+    return { key: 'openrouter', label: 'OpenRouter', badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/30', short: 'OR', svg: PROVIDER_SVG_MAP.openrouter || '' };
+  }
+  if (prefix === 'openai') {
+    return { key: 'openai', label: 'OpenAI', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30', short: 'OA', svg: PROVIDER_SVG_MAP.openai || '' };
+  }
+  if (prefix === 'anthropic') {
+    return { key: 'anthropic', label: 'Anthropic', badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30', short: 'AN', svg: PROVIDER_SVG_MAP.anthropic || '' };
+  }
+  if (prefix === 'google') {
+    return { key: 'google', label: 'Google', badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-400/30', short: 'GG', svg: PROVIDER_SVG_MAP.google || '' };
+  }
+  if (prefix === 'meta-llama' || prefix === 'meta') {
+    return { key: 'meta', label: 'Meta', badgeClass: 'bg-blue-500/15 text-blue-300 border-blue-400/30', short: 'MT', svg: PROVIDER_SVG_MAP.meta || '' };
+  }
+  if (prefix === 'x-ai') {
+    return { key: 'xai', label: 'xAI', badgeClass: 'bg-slate-500/20 text-slate-200 border-slate-400/30', short: 'XA', svg: PROVIDER_SVG_MAP.xai || '' };
+  }
+  if (prefix === 'amazon') {
+    return { key: 'amazon', label: 'Amazon', badgeClass: 'bg-amber-500/15 text-amber-200 border-amber-400/30', short: 'AM', svg: PROVIDER_SVG_MAP.amazon || '' };
+  }
+  if (prefix === 'microsoft') {
+    return { key: 'microsoft', label: 'Microsoft', badgeClass: 'bg-sky-500/15 text-sky-200 border-sky-400/30', short: 'MS', svg: PROVIDER_SVG_MAP.microsoft || '' };
+  }
+  if (prefix === 'deepseek') {
+    return { key: 'deepseek', label: 'DeepSeek', badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30', short: 'DS', svg: PROVIDER_SVG_MAP.deepseek || '' };
+  }
+  if (prefix === 'qwen') {
+    return { key: 'qwen', label: 'Qwen', badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-400/30', short: 'QW', svg: PROVIDER_SVG_MAP.qwen || '' };
+  }
+  if (prefix === 'z-ai') {
+    return { key: 'zai', label: 'Z.ai', badgeClass: 'bg-teal-500/15 text-teal-300 border-teal-400/30', short: 'ZA', svg: PROVIDER_SVG_MAP.zai || '' };
+  }
+  if (prefix === 'thudm' || prefix === 'zhipu') {
+    return { key: 'zhipu', label: 'Zhipu', badgeClass: 'bg-blue-500/15 text-blue-200 border-blue-400/30', short: 'ZP', svg: PROVIDER_SVG_MAP.zhipu || '' };
+  }
+  if (prefix === 'moonshotai') {
+    return { key: 'moonshot', label: 'Moonshot / Kimi', badgeClass: 'bg-indigo-500/15 text-indigo-200 border-indigo-400/30', short: 'KM', svg: PROVIDER_SVG_MAP.kimi || PROVIDER_SVG_MAP.moonshot || '' };
+  }
+  if (prefix === 'mistralai') {
+    return { key: 'mistral', label: 'Mistral', badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-400/30', short: 'MS', svg: PROVIDER_SVG_MAP.mistral || '' };
+  }
+  if (prefix === 'cohere') {
+    return { key: 'cohere', label: 'Cohere', badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-400/30', short: 'CO', svg: PROVIDER_SVG_MAP.cohere || '' };
+  }
+  if (prefix === 'perplexity') {
+    return { key: 'perplexity', label: 'Perplexity', badgeClass: 'bg-teal-500/15 text-teal-200 border-teal-400/30', short: 'PX', svg: PROVIDER_SVG_MAP.perplexity || '' };
+  }
+  if (prefix === 'nvidia') {
+    return { key: 'nvidia', label: 'NVIDIA', badgeClass: 'bg-lime-500/15 text-lime-300 border-lime-400/30', short: 'NV', svg: PROVIDER_SVG_MAP.nvidia || '' };
+  }
+  if (prefix === 'huggingface' || prefix === 'hf') {
+    return { key: 'huggingface', label: 'Hugging Face', badgeClass: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/30', short: 'HF', svg: PROVIDER_SVG_MAP.huggingface || '' };
+  }
+  return { key: 'other', label: prefix || 'Model', badgeClass: 'bg-white/10 text-slate-300 border-white/15', short: (prefix.slice(0, 2) || 'AI').toUpperCase(), svg: '' };
+}
+
+function formatContextLength(ctx?: number | null): string {
+  if (!ctx || ctx <= 0) return '';
+  if (ctx >= 1_000_000) return `${(ctx / 1_000_000).toFixed(ctx % 1_000_000 === 0 ? 0 : 1)}M ctx`;
+  if (ctx >= 1_000) return `${Math.round(ctx / 1_000)}k ctx`;
+  return `${ctx} ctx`;
+}
+
+const filteredOpenRouterModels = computed(() => {
+  const source = zirkyModels.value.length ? zirkyModels.value : SERVER_FALLBACK_MODELS.openrouter;
+  const q = zirkyModelSearch.value.trim().toLowerCase();
+  const vf = zirkyVendorFilter.value;
+  return source.filter((m) => {
+    if (vf === 'free' && !m.isFree) return false;
+    if (vf !== 'all' && vf !== 'free' && !m.id.toLowerCase().startsWith(`${vf}/`)) return false;
+    if (!q) return true;
+    return m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+  });
+});
+
+const selectedOpenRouterModelMeta = computed(() => {
+  const id = zirkyModel.value || 'openrouter/auto';
+  const found = zirkyModels.value.find((m) => m.id === id);
+  return {
+    id,
+    name: found?.name || (id === 'openrouter/auto' ? 'OpenRouter Auto (Best Available)' : id),
+    isFree: Boolean(found?.isFree),
+    contextLength: found?.contextLength ?? null,
+    vendor: getVendorMeta(id),
+  };
+});
 
 const zirkyModelOptions = computed(() => {
   const list = zirkyModels.value.length
@@ -75,7 +182,7 @@ async function fetchServerZirkyModels() {
   zirkyModelsLoading.value = true;
   zirkyModelsNote.value = '';
   try {
-    const res = await api<{ models?: Array<{ id: string; name: string }> }>('/api/ai/models', {
+    const res = await api<{ models?: ZirkyModelEntry[] }>('/api/ai/models', {
       method: 'POST',
       body: JSON.stringify({
         provider: zirkyProvider.value,
@@ -92,6 +199,15 @@ async function fetchServerZirkyModels() {
   }
 }
 
+function selectZirkyProvider(nextProvider: 'openrouter' | 'lmstudio' | 'ollama') {
+  if (zirkyProvider.value === nextProvider) return;
+  zirkyProvider.value = nextProvider;
+  zirkyModel.value = '';
+  zirkyModelSearch.value = '';
+  zirkyVendorFilter.value = 'all';
+  void fetchServerZirkyModels();
+}
+
 function loadZirkyPrefs() {
   try {
     const raw = localStorage.getItem('zircon.zirkySettings');
@@ -104,10 +220,13 @@ function loadZirkyPrefs() {
       baseUrl?: string;
     };
     zirkyEnabled.value = parsed.enabled !== false;
-    zirkyProvider.value = parsed.provider || 'openai';
+    const prov = parsed.provider || 'openrouter';
+    zirkyProvider.value = prov === 'openai' ? 'openrouter' : prov;
     zirkyApiKey.value = parsed.apiKey || '';
     zirkyModel.value = parsed.model || '';
-    zirkyBaseUrl.value = parsed.baseUrl || '';
+    const savedBase = parsed.baseUrl || '';
+    zirkyBaseUrl.value =
+      zirkyProvider.value === 'openrouter' && savedBase.includes('api.openai.com') ? '' : savedBase;
   } catch {
     /* ignore */
   }
@@ -198,6 +317,11 @@ watch(
         newPassword.value = '';
         zirkySaveMsg.value = '';
         loadZirkyPrefs();
+        if (props.focusSection === 'local' && zirkyProvider.value === 'openrouter') {
+          zirkyProvider.value = 'ollama';
+        } else if (props.focusSection === 'provider') {
+          zirkyProvider.value = 'openrouter';
+        }
         void fetchServerZirkyModels();
         void loadSystemInfo();
         totpSetupSecret.value = '';
@@ -887,56 +1011,223 @@ onMounted(() => {
         </ZWell>
 
         <ZWell
-          class="p-4 flex flex-col gap-3 transition-all"
-          :class="focusSection === 'provider' ? 'ring-2 ring-[var(--color-accent)] shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+          class="p-4 flex flex-col gap-3.5 transition-all"
+          :class="focusSection === 'provider' || focusSection === 'local' ? 'ring-2 ring-[var(--color-accent)] shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
         >
-          <div>
-            <h4 class="text-sm font-bold text-white">AI Provider Configuration</h4>
-            <p class="text-xs text-slate-400 mt-0.5">
-              Choose a provider and paste an API key, or use local LM Studio / Ollama with no key. For Sign in with ChatGPT SSO, configure it in Zircon Launcher.
-            </p>
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-white">AI Provider Configuration</h4>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Use OpenRouter for instant access to Claude, GPT, Gemini, and free models — or run locally with LM Studio / Ollama.
+              </p>
+            </div>
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-black/35 border border-white/10">
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+                :class="zirkyProvider === 'openrouter' ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectZirkyProvider('openrouter')"
+              >
+                <span class="w-3.5 h-3.5 inline-flex items-center justify-center shrink-0" v-html="PROVIDER_SVG_MAP.openrouter" />
+                OpenRouter
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+                :class="zirkyProvider === 'ollama' ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectZirkyProvider('ollama')"
+              >
+                <span class="w-3.5 h-3.5 inline-flex items-center justify-center shrink-0" v-html="PROVIDER_SVG_MAP.ollama" />
+                Ollama (Local)
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+                :class="zirkyProvider === 'lmstudio' ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectZirkyProvider('lmstudio')"
+              >
+                <span class="w-3.5 h-3.5 inline-flex items-center justify-center shrink-0" v-html="PROVIDER_SVG_MAP.lmstudio" />
+                LM Studio
+              </button>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div class="flex flex-col gap-1">
-              <label class="text-xs font-semibold text-slate-300">Provider</label>
-              <ZSelect
-                v-model="zirkyProvider"
-                :options="[
-                  { label: 'OpenRouter (Live Catalog)', value: 'openrouter' },
-                  { label: 'OpenAI', value: 'openai' },
-                  { label: 'LM Studio (Local · Advanced)', value: 'lmstudio' },
-                  { label: 'Ollama (Local · Advanced)', value: 'ollama' },
-                ]"
-                @update:model-value="zirkyModel = ''; fetchServerZirkyModels()"
-              />
-            </div>
+          <!-- OpenRouter Rich Catalog Browser -->
+          <template v-if="zirkyProvider === 'openrouter'">
             <div class="flex flex-col gap-1">
               <div class="flex items-center justify-between">
-                <label class="text-xs font-semibold text-slate-300">Model</label>
-                <button
-                  type="button"
-                  class="text-[11px] text-[var(--color-accent)] hover:underline cursor-pointer"
+                <label class="text-xs font-semibold text-slate-300">OpenRouter API Key</label>
+                <a
+                  href="https://openrouter.ai/keys"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-[11px] text-[var(--color-accent-bright)] hover:underline"
+                >
+                  Get a key at openrouter.ai/keys ↗
+                </a>
+              </div>
+              <ZInput v-model="zirkyApiKey" type="password" placeholder="sk-or-v1-..." class="font-mono text-xs" />
+            </div>
+
+            <!-- Selected Model Banner -->
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span
+                  class="w-7 h-7 rounded-lg border flex items-center justify-center text-[10px] font-black shrink-0 p-1.5"
+                  :class="selectedOpenRouterModelMeta.vendor.badgeClass"
+                >
+                  <span
+                    v-if="selectedOpenRouterModelMeta.vendor.svg"
+                    class="w-full h-full inline-flex items-center justify-center"
+                    v-html="selectedOpenRouterModelMeta.vendor.svg"
+                  />
+                  <span v-else>{{ selectedOpenRouterModelMeta.vendor.short }}</span>
+                </span>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white truncate">{{ selectedOpenRouterModelMeta.name }}</div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate">{{ selectedOpenRouterModelMeta.id }}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span
+                  v-if="selectedOpenRouterModelMeta.isFree"
+                  class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"
+                >
+                  FREE
+                </span>
+                <span
+                  v-if="formatContextLength(selectedOpenRouterModelMeta.contextLength)"
+                  class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/5 text-slate-300 border border-white/10"
+                >
+                  {{ formatContextLength(selectedOpenRouterModelMeta.contextLength) }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Search & Vendor Filter Chips -->
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                  <ZInput
+                    v-model="zirkyModelSearch"
+                    placeholder="Search 300+ models (e.g. claude, gpt-4o, gemini, free)..."
+                    class="text-xs"
+                  />
+                </div>
+                <ZButton
+                  variant="ghost"
+                  size="sm"
                   :disabled="zirkyModelsLoading"
                   @click="fetchServerZirkyModels"
                 >
                   {{ zirkyModelsLoading ? 'Loading…' : 'Refresh' }}
+                </ZButton>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="vf in OPENROUTER_VENDOR_FILTERS"
+                  :key="vf.id"
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer"
+                  :class="zirkyVendorFilter === vf.id
+                    ? 'bg-[var(--color-accent)]/20 text-[var(--color-accent-bright)] border-[var(--color-accent)]/50'
+                    : 'bg-white/[0.03] text-slate-400 border-white/10 hover:text-white hover:border-white/20'"
+                  @click="zirkyVendorFilter = vf.id"
+                >
+                  {{ vf.label }}
                 </button>
               </div>
-              <ZSelect v-model="zirkyModel" :options="zirkyModelOptions" />
+
+              <!-- Scrollable Model List -->
+              <div class="max-h-56 overflow-y-auto rounded-xl border border-white/10 bg-black/30 divide-y divide-white/[0.06]">
+                <div v-if="zirkyModelsLoading && !zirkyModels.length" class="p-4 text-center text-xs text-slate-400">
+                  Loading live OpenRouter catalog…
+                </div>
+                <div v-else-if="!filteredOpenRouterModels.length" class="p-4 text-center text-xs text-slate-400">
+                  No models match "{{ zirkyModelSearch }}".
+                </div>
+                <button
+                  v-for="m in filteredOpenRouterModels"
+                  :key="m.id"
+                  type="button"
+                  class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                  :class="(zirkyModel || 'openrouter/auto') === m.id
+                    ? 'bg-[var(--color-accent)]/15'
+                    : 'hover:bg-white/[0.04]'"
+                  @click="zirkyModel = m.id"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span
+                      class="w-6 h-6 rounded-md border flex items-center justify-center text-[9px] font-black shrink-0 p-1"
+                      :class="getVendorMeta(m.id).badgeClass"
+                    >
+                      <span
+                        v-if="getVendorMeta(m.id).svg"
+                        class="w-full h-full inline-flex items-center justify-center"
+                        v-html="getVendorMeta(m.id).svg"
+                      />
+                      <span v-else>{{ getVendorMeta(m.id).short }}</span>
+                    </span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-white truncate">{{ m.name }}</div>
+                      <div class="text-[10px] font-mono text-slate-400 truncate">{{ m.id }}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span
+                      v-if="m.isFree"
+                      class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"
+                    >
+                      FREE
+                    </span>
+                    <span
+                      v-if="formatContextLength(m.contextLength)"
+                      class="px-1.5 py-0.5 rounded-md text-[9px] font-mono bg-white/5 text-slate-400 border border-white/10"
+                    >
+                      {{ formatContextLength(m.contextLength) }}
+                    </span>
+                    <span
+                      v-if="(zirkyModel || 'openrouter/auto') === m.id"
+                      class="text-xs font-bold text-[var(--color-accent-bright)]"
+                    >
+                      ✓
+                    </span>
+                  </div>
+                </button>
+              </div>
             </div>
-          </div>
+          </template>
+
+          <!-- Local / Advanced Providers (Ollama / LM Studio) -->
+          <template v-else>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-semibold text-slate-300">Local Model</label>
+                  <button
+                    type="button"
+                    class="text-[11px] text-[var(--color-accent)] hover:underline cursor-pointer"
+                    :disabled="zirkyModelsLoading"
+                    @click="fetchServerZirkyModels"
+                  >
+                    {{ zirkyModelsLoading ? 'Loading…' : 'Refresh' }}
+                  </button>
+                </div>
+                <ZSelect v-model="zirkyModel" :options="zirkyModelOptions" />
+              </div>
+              <div class="flex flex-col gap-1">
+                <label class="text-xs font-semibold text-slate-300">Custom Base URL (optional)</label>
+                <ZInput
+                  v-model="zirkyBaseUrl"
+                  :placeholder="zirkyProvider === 'lmstudio' ? 'http://127.0.0.1:1234/v1' : 'http://127.0.0.1:11434/v1'"
+                  class="font-mono text-xs"
+                />
+              </div>
+            </div>
+          </template>
+
           <p v-if="zirkyModelsNote" class="text-[11px] text-amber-300">{{ zirkyModelsNote }}</p>
-
-          <div v-if="zirkyProvider !== 'ollama' && zirkyProvider !== 'lmstudio'" class="flex flex-col gap-1">
-            <label class="text-xs font-semibold text-slate-300">API Key</label>
-            <ZInput v-model="zirkyApiKey" type="password" placeholder="sk-or-... / sk-..." class="font-mono text-xs" />
-          </div>
-
-          <div class="flex flex-col gap-1">
-            <label class="text-xs font-semibold text-slate-300">Custom Base URL (optional)</label>
-            <ZInput v-model="zirkyBaseUrl" placeholder="https://api.openai.com/v1" class="font-mono text-xs" />
-          </div>
 
           <div class="flex items-center justify-between pt-1">
             <span class="text-xs text-[var(--color-accent-bright)]">{{ zirkySaveMsg }}</span>

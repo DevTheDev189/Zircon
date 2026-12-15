@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { ZAmbientCanvas, ZBadge, ZButton, ZDiscordPill, ZDrawer, ZirkyAvatar, ZirkyChatWidget, type ZirkyWidgetResult } from '@zircon/ui';
+import { ZAmbientCanvas, ZBadge, ZButton, ZDiscordPill, ZDrawer, ZirkyAvatar, ZirkyChatWidget, type ZirkyChatSession, type ZirkyStreamCallbacks, type ZirkyWidgetResult, type ZirkyWidgetToolEvent } from '@zircon/ui';
 import type { CrashAnalysis, ServerInstance, SystemStats, TabId } from './types';
-import { useApi } from './composables/useApi';
+import { getToken, useApi } from './composables/useApi';
 import { useConsole } from './composables/useConsole';
 import {
   formatBytes,
@@ -43,7 +43,7 @@ const mobileDrawerOpen = ref(false);
 const showCreateModal = ref(false);
 const showAppSettingsModal = ref(false);
 const appSettingsInitialTab = ref<'account' | 'appearance' | 'system' | 'zirky' | 'users'>('account');
-const zirkyFocusSection = ref<'provider' | 'disable' | 'update' | null>(null);
+const zirkyFocusSection = ref<'provider' | 'local' | 'disable' | 'update' | null>(null);
 
 const updateAvailable = ref(false);
 const updateVersion = ref('');
@@ -125,7 +125,7 @@ function syncZirkyPrefs() {
   zirkyConfigured.value = prefs.configured;
 }
 
-function openZirkySettings(focus: 'provider' | 'disable') {
+function openZirkySettings(focus: 'provider' | 'local' | 'disable') {
   appSettingsInitialTab.value = 'zirky';
   zirkyFocusSection.value = focus;
   showAppSettingsModal.value = true;
@@ -199,80 +199,144 @@ function instanceStatusTone(inst: ServerInstance): 'success' | 'warning' | 'dang
   return 'neutral';
 }
 
+const zirkySessions = ref<ZirkyChatSession[]>([]);
+
+async function loadZirkySessions() {
+  if (!authenticated.value) return;
+  try {
+    const res = await api<{ sessions?: ZirkyChatSession[] }>('/api/ai/sessions');
+    zirkySessions.value = res.sessions || [];
+  } catch {
+    /* ignore */
+  }
+}
+
+async function saveZirkySession(sess: ZirkyChatSession) {
+  try {
+    await api('/api/ai/sessions', {
+      method: 'POST',
+      body: JSON.stringify(sess),
+    });
+    await loadZirkySessions();
+  } catch {
+    /* ignore */
+  }
+}
+
+async function deleteZirkySession(id: string) {
+  try {
+    await api(`/api/ai/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    zirkySessions.value = zirkySessions.value.filter((s) => s.id !== id);
+  } catch {
+    /* ignore */
+  }
+}
+
+watch(authenticated, (isAuth) => {
+  if (isAuth) void loadZirkySessions();
+  else zirkySessions.value = [];
+}, { immediate: true });
+
 async function handleZirkyServerChat(
-  history: Array<{ role: 'user' | 'assistant'; content: string }>
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  callbacks?: ZirkyStreamCallbacks
 ): Promise<ZirkyWidgetResult> {
-  const last = (history[history.length - 1]?.content || '').trim();
-  const lower = last.toLowerCase();
-  const instId = selectedInstance.value?.id;
-
-  let toolName = 'get_server_status';
-  let args: Record<string, unknown> = instId ? { instance_id: instId } : {};
-
-  if (lower.startsWith('{')) {
-    const parsed = JSON.parse(last);
-    toolName = parsed.name;
-    args = parsed.arguments || {};
-  } else if (lower.includes('crash') || lower.includes('error') || lower.includes('fix')) {
-    toolName = 'get_crash_summary';
-  } else if (lower.includes('mod')) {
-    toolName = 'list_instance_mods';
-  } else if (lower.includes('player') || lower.includes('op') || lower.includes('whitelist')) {
-    toolName = 'list_players';
-  } else if (lower.includes('log') || lower.includes('console')) {
-    toolName = 'read_console_logs';
-  } else if (lower.includes('file') || lower.includes('config')) {
-    toolName = 'list_files';
-  } else if (lower.includes('rollback') || lower.includes('undo')) {
-    toolName = 'rollback_last_change';
-  } else if (lower.includes('list') && lower.includes('server')) {
-    toolName = 'list_instances';
-    args = {};
-  } else if (lower.includes('start') || lower.includes('wake')) {
-    toolName = 'start_server';
-  } else if (lower.includes('stop')) {
-    toolName = 'stop_server';
-  } else if (lower.includes('view-distance') || lower.includes('view distance')) {
-    const m = lower.match(/\d+/);
-    if (m && instId) {
-      toolName = 'update_server_properties';
-      args = { instance_id: instId, updates: { 'view-distance': Number(m[0]) } };
-    }
+  let prefs: {
+    provider?: string;
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+  } = {};
+  try {
+    const raw = localStorage.getItem('zircon.zirkySettings');
+    if (raw) prefs = JSON.parse(raw);
+  } catch {
+    /* ignore */
   }
 
-  const res = await api<{ success: boolean; content?: Record<string, unknown>; error?: string }>('/api/mcp', {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch('/api/ai/chat/stream', {
     method: 'POST',
-    body: JSON.stringify({ name: toolName, arguments: args }),
+    headers,
+    body: JSON.stringify({
+      provider: prefs.provider || 'openrouter',
+      apiKey: prefs.apiKey || '',
+      model: prefs.model || '',
+      baseUrl: prefs.baseUrl || '',
+      instanceId: selectedInstance.value?.id || null,
+      messages: history,
+    }),
   });
 
-  let reply = res.error || 'MCP tool call failed.';
-  if (res.success) {
-    if (toolName === 'get_crash_summary' && res.content?.report) {
-      const r = res.content.report as {
-        category?: string;
-        summary?: string;
-        offendingMods?: string[];
-        crashFile?: string;
-      };
-      const modsLine = r.offendingMods?.length
-        ? `\nSuspected mods: ${r.offendingMods.join(', ')}`
-        : '';
-      const fileLine = r.crashFile ? `\nSource: ${r.crashFile}` : '';
-      reply = `${r.category || 'Crash Report'}: ${r.summary || 'Crash detected.'}${modsLine}${fileLine}`;
-    } else {
-      reply = JSON.stringify(res.content, null, 2);
-    }
+  if (res.status === 401) {
+    await logout();
+    throw new Error('Session expired. Please log in again.');
+  }
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `HTTP ${res.status}`);
   }
 
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullReply = '';
+  const toolEvents: ZirkyWidgetToolEvent[] = [];
+
+  const handleFrame = (frame: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of frame.split(/\r?\n/)) {
+      if (rawLine.startsWith('event:')) {
+        eventName = rawLine.slice(6).trim();
+      } else if (rawLine.startsWith('data:')) {
+        dataLines.push(rawLine.slice(5).trimStart());
+      }
+    }
+    if (!dataLines.length) return;
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === 'token' && typeof payload.text === 'string') {
+      fullReply += payload.text;
+      callbacks?.onToken?.(payload.text);
+    } else if (eventName === 'tool' && typeof payload.tool === 'string') {
+      const ev: ZirkyWidgetToolEvent = {
+        tool: payload.tool,
+        success: Boolean(payload.success),
+        summary: String(payload.summary || ''),
+      };
+      toolEvents.push(ev);
+      callbacks?.onToolEvent?.(ev);
+    } else if (eventName === 'error') {
+      throw new Error(String(payload.error || 'Zirky stream failed'));
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIdx: number;
+    while ((sepIdx = buffer.search(/\r?\n\r?\n/)) !== -1) {
+      const frame = buffer.slice(0, sepIdx);
+      const matchLen = buffer.slice(sepIdx).match(/^\r?\n\r?\n/)?.[0].length || 2;
+      buffer = buffer.slice(sepIdx + matchLen);
+      if (frame.trim()) handleFrame(frame);
+    }
+  }
+  if (buffer.trim()) handleFrame(buffer);
+
   return {
-    reply,
-    toolEvents: [
-      {
-        tool: toolName,
-        success: Boolean(res.success),
-        summary: res.success ? 'Completed via /api/mcp' : res.error || 'Error',
-      },
-    ],
+    reply: fullReply || 'No response received from Zirky.',
+    toolEvents,
   };
 }
 
@@ -896,6 +960,9 @@ onUnmounted(() => {
         'Show server status & TPS',
         'Set view-distance to 8',
       ]"
+      :sessions="zirkySessions"
+      :on-save-session="saveZirkySession"
+      :on-delete-session="deleteZirkySession"
       :on-send="handleZirkyServerChat"
       @open-settings="openZirkySettings"
     />

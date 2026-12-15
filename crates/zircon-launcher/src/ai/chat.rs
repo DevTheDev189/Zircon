@@ -340,6 +340,7 @@ async fn execute_any_tool(
 fn build_system_prompt(context: &ZirkyChatContext) -> String {
     let mut parts = vec![
         "You are Zirky, the built-in AI assistant and SRE inside Zircon (Minecraft Launcher & Server Manager).".to_string(),
+        "Zircon Server Manager supports configuring both Server-Side and Client-Side mods on an instance (side: 'server', 'client', or 'both'): 'server'-only mods stay on the server, while any mods marked as 'client' or 'both' are published in the server's Bill of Materials manifest and automatically downloaded into players' local mods folders by Zircon Launcher when they join.".to_string(),
         "Be concise, friendly, and action-oriented. Use your tools whenever the user asks you to inspect, diagnose, edit configs/files, manage mods/players, or change launcher themes/settings.".to_string(),
         "Before destructive actions (like deleting files or wiping data), confirm with the user unless they explicitly asked you to do it now.".to_string(),
     ];

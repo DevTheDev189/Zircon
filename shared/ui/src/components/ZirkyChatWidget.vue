@@ -27,13 +27,23 @@
           </div>
           <div class="zirky-chat-header-actions">
             <button
+              v-if="onSaveSession || sessions?.length"
+              type="button"
+              class="zirky-icon-btn"
+              :class="{ 'is-active': showHistory }"
+              title="Past chat sessions"
+              @click="showHistory = !showHistory"
+            >
+              History{{ sessions?.length ? ` (${sessions.length})` : '' }}
+            </button>
+            <button
               v-if="messages.length"
               type="button"
               class="zirky-icon-btn"
-              title="Clear conversation"
+              title="Start new chat"
               @click="clearChat"
             >
-              Clear
+              New Chat
             </button>
             <button
               type="button"
@@ -46,12 +56,48 @@
           </div>
         </header>
 
+        <!-- Saved Sessions Drawer -->
+        <div v-if="showHistory" class="zirky-history-panel">
+          <div class="zirky-history-head">
+            <span>Saved Conversations</span>
+            <button type="button" class="zirky-icon-btn" @click="showHistory = false">Back</button>
+          </div>
+          <div v-if="!sessions?.length" class="zirky-history-empty">
+            No saved sessions yet. Start a chat and it will be saved to disk automatically.
+          </div>
+          <div v-else class="zirky-history-list">
+            <div
+              v-for="sess in sessions"
+              :key="sess.id"
+              class="zirky-history-item"
+              :class="{ 'is-current': sess.id === currentSessionId }"
+              @click="resumeSession(sess)"
+            >
+              <div class="zirky-history-meta">
+                <div class="zirky-history-title">{{ sess.title || 'Untitled chat' }}</div>
+                <div class="zirky-history-sub">
+                  {{ sess.messages?.length || 0 }} msgs · {{ formatSessionTime(sess.updatedAt) }}
+                </div>
+              </div>
+              <button
+                v-if="onDeleteSession"
+                type="button"
+                class="zirky-history-del"
+                title="Delete session"
+                @click.stop="onDeleteSession(sess.id)"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div ref="scrollEl" class="zirky-chat-messages">
           <div v-if="!configured && !messages.length" class="zirky-empty-state">
             <ZirkyAvatar state="sleeping" :size="68" />
             <p class="zirky-empty-title">Zirky AI isn’t configured yet</p>
             <p class="zirky-empty-sub">
-              Add an AI provider (OpenAI, OpenRouter, Anthropic, or local Ollama) to use Zirky, or disable Zirky in Settings if you prefer no AI features.
+              Add an OpenRouter API key for instant access to Claude, GPT, Gemini, and free models — or run a local model with Ollama or LM Studio.
             </p>
             <div class="zirky-setup-actions">
               <button
@@ -59,14 +105,21 @@
                 class="zirky-setup-primary"
                 @click="open = false; emit('open-settings', 'provider')"
               >
-                Add AI Provider
+                Add OpenRouter Key
               </button>
               <button
                 type="button"
                 class="zirky-setup-ghost"
-                @click="open = false; emit('open-settings', 'disable')"
+                @click="open = false; emit('open-settings', 'local')"
               >
-                Disable Zirky
+                Set up Locally
+              </button>
+              <button
+                type="button"
+                class="zirky-setup-ghost"
+                @click="open = false"
+              >
+                Dismiss Zirky Window
               </button>
             </div>
           </div>
@@ -107,10 +160,15 @@
                 {{ ev.success ? '✓' : '!' }} {{ ev.tool }}
               </span>
             </div>
-            <div class="zirky-msg-bubble">{{ msg.content }}</div>
+            <div
+              v-if="msg.role === 'assistant'"
+              class="zirky-msg-bubble zirky-md-body"
+              v-html="formatZirkyMarkdown(msg.content)"
+            />
+            <div v-else class="zirky-msg-bubble">{{ msg.content }}</div>
           </div>
 
-          <div v-if="loading" class="zirky-msg is-assistant">
+          <div v-if="loading && !streamingStarted" class="zirky-msg is-assistant">
             <div class="zirky-msg-bubble is-thinking">Thinking &amp; running tools...</div>
           </div>
         </div>
@@ -118,7 +176,7 @@
         <form class="zirky-chat-input-bar" @submit.prevent="submitInput">
           <textarea
             v-model="draft"
-            rows="1"
+            rows="2"
             class="zirky-chat-input"
             :placeholder="configured ? 'Ask Zirky to fix a crash, edit a config, or change theme...' : 'Configure an AI provider in Settings to chat with Zirky...'"
             :disabled="loading || !configured"
@@ -159,6 +217,18 @@ export interface ZirkyWidgetResult {
   toolEvents?: ZirkyWidgetToolEvent[];
 }
 
+export interface ZirkyStreamCallbacks {
+  onToken?: (chunk: string) => void;
+  onToolEvent?: (ev: ZirkyWidgetToolEvent) => void;
+}
+
+export interface ZirkyChatSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ZirkyWidgetMessage[];
+}
+
 const props = withDefaults(
   defineProps<{
     enabled?: boolean;
@@ -167,7 +237,13 @@ const props = withDefaults(
     contextLabel?: string;
     hasAlert?: boolean;
     quickPrompts?: string[];
-    onSend: (history: { role: 'user' | 'assistant'; content: string }[]) => Promise<ZirkyWidgetResult>;
+    sessions?: ZirkyChatSession[];
+    onSaveSession?: (session: ZirkyChatSession) => Promise<void> | void;
+    onDeleteSession?: (id: string) => Promise<void> | void;
+    onSend: (
+      history: { role: 'user' | 'assistant'; content: string }[],
+      callbacks?: ZirkyStreamCallbacks
+    ) => Promise<ZirkyWidgetResult>;
   }>(),
   {
     enabled: true,
@@ -185,14 +261,137 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  'open-settings': [focus: 'provider' | 'disable'];
+  'open-settings': [focus: 'provider' | 'local' | 'disable'];
 }>();
 
 const open = ref(false);
+const showHistory = ref(false);
 const loading = ref(false);
+const streamingStarted = ref(false);
 const draft = ref('');
 const messages = ref<ZirkyWidgetMessage[]>([]);
 const scrollEl = ref<HTMLElement | null>(null);
+const currentSessionId = ref<string>(createSessionId());
+
+function createSessionId(): string {
+  return `z_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function formatSessionTime(ts?: number): string {
+  if (!ts) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function resumeSession(sess: ZirkyChatSession) {
+  currentSessionId.value = sess.id;
+  messages.value = (sess.messages || []).map((m) => ({
+    role: m.role,
+    content: m.content,
+    toolEvents: m.toolEvents ? [...m.toolEvents] : undefined,
+  }));
+  showHistory.value = false;
+  void scrollToBottom();
+}
+
+async function persistCurrentSession() {
+  if (!props.onSaveSession || !messages.value.length) return;
+  const firstUser = messages.value.find((m) => m.role === 'user')?.content?.trim() || 'Zirky chat';
+  const title = firstUser.length > 52 ? `${firstUser.slice(0, 49)}...` : firstUser;
+  await props.onSaveSession({
+    id: currentSessionId.value,
+    title,
+    updatedAt: Date.now(),
+    messages: messages.value.map((m) => ({
+      role: m.role,
+      content: m.content,
+      toolEvents: m.toolEvents,
+    })),
+  });
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatInlineMarkdown(escaped: string): string {
+  return escaped
+    .replace(/`([^`\n]+)`/g, '<code class="zirky-inline-code">$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+}
+
+function formatZirkyMarkdown(raw: string): string {
+  if (!raw) return '';
+  const codeBlocks: string[] = [];
+  const withTokens = raw.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_m, _lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push(`<pre class="zirky-code-block"><code>${escapeHtml(String(code).replace(/\n$/, ''))}</code></pre>`);
+    return `\u0000CODEBLOCK_${idx}\u0000`;
+  });
+
+  const lines = withTokens.split(/\r?\n/);
+  const out: string[] = [];
+  let listType: 'ul' | 'ol' | null = null;
+
+  const closeList = () => {
+    if (listType) {
+      out.push(`</${listType}>`);
+      listType = null;
+    }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const cbMatch = /^\u0000CODEBLOCK_(\d+)\u0000$/.exec(trimmed);
+    if (cbMatch) {
+      closeList();
+      out.push(codeBlocks[Number(cbMatch[1])] || '');
+      continue;
+    }
+    if (!trimmed) {
+      closeList();
+      continue;
+    }
+    const ulMatch = /^[-*]\s+(.+)$/.exec(trimmed);
+    if (ulMatch) {
+      if (listType !== 'ul') {
+        closeList();
+        listType = 'ul';
+        out.push('<ul class="zirky-list">');
+      }
+      out.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
+      continue;
+    }
+    const olMatch = /^\d+\.\s+(.+)$/.exec(trimmed);
+    if (olMatch) {
+      if (listType !== 'ol') {
+        closeList();
+        listType = 'ol';
+        out.push('<ol class="zirky-list is-ordered">');
+      }
+      out.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
+      continue;
+    }
+    closeList();
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      out.push(`<p class="zirky-md-heading">${formatInlineMarkdown(escapeHtml(hMatch[2]))}</p>`);
+    } else {
+      out.push(`<p>${formatInlineMarkdown(escapeHtml(trimmed))}</p>`);
+    }
+  }
+  closeList();
+  return out.join('');
+}
 
 async function scrollToBottom() {
   await nextTick();
@@ -203,6 +402,8 @@ async function scrollToBottom() {
 
 function clearChat() {
   messages.value = [];
+  currentSessionId.value = createSessionId();
+  showHistory.value = false;
 }
 
 function sendPrompt(text: string) {
@@ -218,21 +419,60 @@ async function submitInput() {
   await scrollToBottom();
 
   loading.value = true;
+  streamingStarted.value = false;
+  let assistantIdx: number | null = null;
+  const ensureAssistantMessage = () => {
+    if (assistantIdx === null) {
+      messages.value.push({ role: 'assistant', content: '', toolEvents: [] });
+      assistantIdx = messages.value.length - 1;
+    }
+    return messages.value[assistantIdx];
+  };
+
   try {
     const history = messages.value.map((m) => ({ role: m.role, content: m.content }));
-    const res = await props.onSend(history);
-    messages.value.push({
-      role: 'assistant',
-      content: res.reply || 'Done.',
-      toolEvents: res.toolEvents,
+    const res = await props.onSend(history, {
+      onToken: (chunk: string) => {
+        if (!chunk) return;
+        streamingStarted.value = true;
+        const target = ensureAssistantMessage();
+        target.content += chunk;
+        void scrollToBottom();
+      },
+      onToolEvent: (ev: ZirkyWidgetToolEvent) => {
+        const target = ensureAssistantMessage();
+        target.toolEvents = [...(target.toolEvents || []), ev];
+        void scrollToBottom();
+      },
     });
+    if (assistantIdx !== null) {
+      const target = messages.value[assistantIdx];
+      if (!target.content.trim()) {
+        target.content = res.reply || 'Done.';
+      }
+      if (res.toolEvents?.length && !target.toolEvents?.length) {
+        target.toolEvents = res.toolEvents;
+      }
+    } else {
+      messages.value.push({
+        role: 'assistant',
+        content: res.reply || 'Done.',
+        toolEvents: res.toolEvents,
+      });
+    }
   } catch (e) {
-    messages.value.push({
-      role: 'assistant',
-      content: `Error: ${e instanceof Error ? e.message : String(e)}`,
-    });
+    if (assistantIdx !== null && !messages.value[assistantIdx].content.trim()) {
+      messages.value[assistantIdx].content = `Error: ${e instanceof Error ? e.message : String(e)}`;
+    } else {
+      messages.value.push({
+        role: 'assistant',
+        content: `Error: ${e instanceof Error ? e.message : String(e)}`,
+      });
+    }
   } finally {
     loading.value = false;
+    streamingStarted.value = false;
+    await persistCurrentSession();
     await scrollToBottom();
   }
 }
@@ -523,14 +763,171 @@ onUnmounted(() => {
   color: #e2e8f0;
 }
 
+.zirky-md-body {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zirky-md-body :deep(p) {
+  margin: 0;
+}
+
+.zirky-md-body :deep(.zirky-md-heading) {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.zirky-md-body :deep(strong) {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.zirky-md-body :deep(.zirky-list) {
+  margin: 0;
+  padding-left: 1.15rem;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.zirky-md-body :deep(.zirky-list.is-ordered) {
+  list-style: decimal;
+}
+
+.zirky-md-body :deep(.zirky-inline-code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-accent-bright, #6ef3eb);
+}
+
+.zirky-md-body :deep(.zirky-code-block) {
+  margin: 2px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
 .zirky-msg-bubble.is-thinking {
   color: var(--color-accent-bright, #6ef3eb);
   font-style: italic;
 }
 
-.zirky-chat-input-bar {
+.zirky-icon-btn.is-active {
+  border-color: var(--color-accent, #47d2c9);
+  color: var(--color-accent-bright, #6ef3eb);
+  background: rgba(71, 210, 201, 0.14);
+}
+
+.zirky-history-panel {
+  position: absolute;
+  inset: 64px 0 0 0;
+  z-index: 10;
+  background: rgba(8, 12, 19, 0.98);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 10px;
+}
+
+.zirky-history-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f8fafc;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zirky-history-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.zirky-history-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zirky-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.zirky-history-item:hover,
+.zirky-history-item.is-current {
+  background: rgba(71, 210, 201, 0.12);
+  border-color: rgba(71, 210, 201, 0.35);
+}
+
+.zirky-history-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.zirky-history-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zirky-history-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.zirky-history-del {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.zirky-history-del:hover {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.16);
+}
+
+.zirky-chat-input-bar {
+  display: flex;
+  align-items: flex-end;
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -540,12 +937,15 @@ onUnmounted(() => {
 .zirky-chat-input {
   flex: 1;
   resize: none;
-  padding: 8px 10px;
+  min-height: 52px;
+  max-height: 120px;
+  padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(15, 23, 34, 0.85);
   color: #f8fafc;
   font-size: 0.82rem;
+  line-height: 1.4;
   font-family: inherit;
   outline: none;
 }

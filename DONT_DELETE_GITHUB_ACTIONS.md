@@ -50,13 +50,17 @@ To run the automated test suite:
 cargo test --workspace
 ```
 
-### B. Building the Launcher Frontend
-Always re-compile the Vue UI when making changes to `crates/zircon-launcher/ui`:
+### B. Building the Shared UI & Frontends
+Always re-compile the Vue UIs when making changes to `shared/ui`, `crates/zircon-launcher/ui`, or `crates/zircon-server/ui` (the server binary embeds `crates/zircon-server/ui/dist`):
 ```powershell
-cd crates/zircon-launcher/ui
-npm ci
-npm run build
-cd ../../..
+npm --prefix crates/zircon-launcher/ui run build
+npm --prefix crates/zircon-server/ui run build
+```
+
+To build the Astro static website (`website-astro/dist`, using `@zircon/ui` and `website/locales`):
+```powershell
+$env:ASTRO_TELEMETRY_DISABLED="1"
+npm --prefix website-astro run build
 ```
 
 ### C. Compiling the Launcher Executable (.exe)
@@ -123,9 +127,11 @@ release.bat 0.4.12
 1. Runs `scripts/sync-version.ps1` to synchronize the version across:
    * `crates/zircon-launcher/tauri.conf.json`
    * `crates/zircon-launcher/ui/package.json`
+   * `crates/zircon-server/ui/package.json`
    * `crates/zircon-launcher/Cargo.toml`
    * `crates/zircon-server/Cargo.toml`
    * `crates/zircon-core/Cargo.toml`
+   * `website-astro/package.json`
    * `website/*.html`
 2. Creates a Git commit (`Release v0.4.12`).
 3. Creates a local tag (`v0.4.12`).
@@ -154,9 +160,9 @@ If staging specific fixes manually:
 
 4. **Commit & Tag**:
    ```powershell
-   git add .gitignore Cargo.toml Cargo.lock crates/ website/
-   git commit -m "Release v0.4.12"
-   git tag -f "v0.4.12"
+   git add .gitignore Cargo.toml Cargo.lock crates/ shared/ website/ website-astro/ scripts/ .github/ DONT_DELETE_GITHUB_ACTIONS.md
+   git commit -m "Release v0.9.9"
+   git tag -f "v0.9.9"
    ```
 
 5. **Push to Trigger GitHub Actions**:

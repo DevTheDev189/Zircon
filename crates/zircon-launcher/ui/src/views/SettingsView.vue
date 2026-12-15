@@ -1147,23 +1147,21 @@
             <ZirkyAvatar state="idle" :size="32" />
             <div>
               <span class="text-xs font-bold text-white block">Zirky AI Engine</span>
-              <span class="text-[10px] text-slate-400">OpenRouter (live catalog), OpenAI (ChatGPT SSO), or local LM Studio / Ollama</span>
+              <span class="text-[10px] text-slate-400">OpenRouter (live multi-provider catalog) or local Ollama / LM Studio</span>
             </div>
           </div>
           <span
             class="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider font-mono border"
-            :class="zirkyConfig.hasApiKey || zirkyConfig.hasOpenaiOauth || zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
+            :class="zirkyConfig.hasApiKey || zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
               ? 'bg-accent/15 text-accent-bright border-accent/30'
               : 'bg-slate-800 text-slate-400 border-slate-700'"
           >
             {{
               zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
                 ? 'Local'
-                : zirkyConfig.hasOpenaiOauth && zirkyForm.provider === 'openai'
-                  ? 'ChatGPT SSO'
-                  : zirkyConfig.hasApiKey
-                    ? 'Key Saved'
-                    : 'Auth Required'
+                : zirkyConfig.hasApiKey
+                  ? 'Key Saved'
+                  : 'Auth Required'
             }}
           </span>
         </div>
@@ -1191,17 +1189,37 @@
 
         <div
           class="space-y-3 rounded-xl p-2 -m-2 transition-all"
-          :class="zirkyFocus === 'provider' ? 'ring-2 ring-accent bg-accent/5 shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+          :class="zirkyFocus === 'provider' || zirkyFocus === 'local' ? 'ring-2 ring-accent bg-accent/5 shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
         >
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="text-[11px] font-semibold text-slate-300 block mb-1">Provider</label>
-            <select v-model="zirkyForm.provider" class="z-input w-full text-xs" @change="fetchZirkyModels">
-              <option value="openrouter">OpenRouter (Live Multi-Provider Catalog)</option>
-              <option value="openai">OpenAI (ChatGPT SSO / API Key)</option>
-              <option value="lmstudio">LM Studio (Local · Advanced)</option>
-              <option value="ollama">Ollama (Local · Advanced)</option>
-            </select>
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-black/35 border border-white/10">
+              <button
+                type="button"
+                class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer"
+                :class="zirkyForm.provider === 'openrouter' ? 'bg-accent text-accent-ink shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectLauncherZirkyProvider('openrouter')"
+              >
+                OpenRouter
+              </button>
+              <button
+                type="button"
+                class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer"
+                :class="zirkyForm.provider === 'ollama' ? 'bg-accent text-accent-ink shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectLauncherZirkyProvider('ollama')"
+              >
+                Ollama (Local)
+              </button>
+              <button
+                type="button"
+                class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer"
+                :class="zirkyForm.provider === 'lmstudio' ? 'bg-accent text-accent-ink shadow-sm' : 'text-slate-300 hover:text-white'"
+                @click="selectLauncherZirkyProvider('lmstudio')"
+              >
+                LM Studio
+              </button>
+            </div>
           </div>
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -1232,50 +1250,24 @@
           </div>
         </div>
 
-        <!-- One-Click OAuth SSO Bar -->
+        <!-- OpenRouter One-Click PKCE Connect -->
         <div
-          v-if="zirkyForm.provider === 'openai' || zirkyForm.provider === 'openrouter'"
+          v-if="zirkyForm.provider === 'openrouter'"
           class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
         >
           <div class="text-[11px] text-slate-300">
-            <template v-if="zirkyForm.provider === 'openai'">
-              <strong class="text-white block">Sign in with ChatGPT (Plus / Pro / Business)</strong>
-              <span class="text-slate-400">Share your existing ChatGPT plan tokens via OAuth PKCE — no Platform API key required.</span>
-            </template>
-            <template v-else>
-              <strong class="text-white block">Connect OpenRouter Account</strong>
-              <span class="text-slate-400">Authorize via browser PKCE to auto-provision a user-scoped API key.</span>
-            </template>
+            <strong class="text-white block">Connect OpenRouter Account</strong>
+            <span class="text-slate-400">Authorize via browser PKCE to auto-provision a user-scoped API key, or paste one below.</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <template v-if="zirkyForm.provider === 'openai'">
-              <button
-                v-if="zirkyConfig.hasOpenaiOauth"
-                type="button"
-                class="px-3 py-1.5 rounded-lg text-xs border border-rose-500/40 text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                @click="disconnectOpenAiSso"
-              >
-                Disconnect ChatGPT
-              </button>
-              <button
-                type="button"
-                class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
-                :disabled="zirkyOauthBusy"
-                @click="connectOpenAiSso"
-              >
-                {{ zirkyOauthBusy ? 'Waiting for browser...' : zirkyConfig.hasOpenaiOauth ? 'Reconnect ChatGPT' : 'Sign in with ChatGPT' }}
-              </button>
-            </template>
-            <template v-else>
-              <button
-                type="button"
-                class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
-                :disabled="zirkyOauthBusy"
-                @click="connectOpenRouterSso"
-              >
-                {{ zirkyOauthBusy ? 'Waiting for browser...' : 'Connect OpenRouter' }}
-              </button>
-            </template>
+            <button
+              type="button"
+              class="z-btn-accent px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+              :disabled="zirkyOauthBusy"
+              @click="connectOpenRouterSso"
+            >
+              {{ zirkyOauthBusy ? 'Waiting for browser...' : 'Connect OpenRouter' }}
+            </button>
           </div>
         </div>
 
@@ -1359,12 +1351,12 @@
           />
         </div>
 
-        <div>
+        <div v-if="zirkyForm.provider === 'ollama' || zirkyForm.provider === 'lmstudio'">
           <label class="text-[11px] font-semibold text-slate-300 block mb-1">Custom Base URL (optional)</label>
           <input
             v-model="zirkyForm.baseUrl"
             type="text"
-            :placeholder="zirkyForm.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : zirkyForm.provider === 'lmstudio' ? 'http://127.0.0.1:1234/v1' : 'Leave blank for official endpoint'"
+            :placeholder="zirkyForm.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'http://127.0.0.1:1234/v1'"
             class="z-input w-full text-xs font-mono"
           />
         </div>
@@ -2342,11 +2334,6 @@ const FALLBACK_MODELS_BY_PROVIDER = {
   openrouter: [
     { id: 'openrouter/auto', name: 'OpenRouter Auto (Best Available)', pricingLabel: 'Auto' },
   ],
-  openai: [
-    { id: 'gpt-4o-mini', name: 'gpt-4o-mini' },
-    { id: 'gpt-4o', name: 'gpt-4o' },
-    { id: 'o4-mini', name: 'o4-mini' },
-  ],
   lmstudio: [
     { id: 'local-model', name: 'Loaded LM Studio Model', pricingLabel: 'Local' },
   ],
@@ -2417,30 +2404,14 @@ async function fetchZirkyModels() {
   }
 }
 
-async function connectOpenAiSso() {
-  zirkyOauthBusy.value = true;
-  zirkySaveStatus.value = '';
-  try {
-    const cfg = await invoke('zirky_connect_openai_sso');
-    zirkyConfig.value = cfg;
-    zirkyForm.value.provider = cfg.provider;
-    zirkySaveStatus.value = 'Signed in with ChatGPT!';
-    await fetchZirkyModels();
-  } catch (e) {
-    zirkySaveStatus.value = String(e);
-  } finally {
-    zirkyOauthBusy.value = false;
+function selectLauncherZirkyProvider(nextProvider) {
+  if (zirkyForm.value.provider === nextProvider) return;
+  zirkyForm.value.provider = nextProvider;
+  zirkyForm.value.model = '';
+  if (nextProvider === 'openrouter') {
+    zirkyForm.value.baseUrl = '';
   }
-}
-
-async function disconnectOpenAiSso() {
-  try {
-    const cfg = await invoke('zirky_disconnect_openai_sso');
-    zirkyConfig.value = cfg;
-    zirkySaveStatus.value = 'Disconnected ChatGPT SSO.';
-  } catch (e) {
-    zirkySaveStatus.value = String(e);
-  }
+  fetchZirkyModels();
 }
 
 async function connectOpenRouterSso() {
@@ -2464,9 +2435,12 @@ async function loadZirkyConfig() {
     const cfg = await invoke('zirky_get_config');
     zirkyConfig.value = cfg;
     zirkyForm.value.enabled = cfg.enabled === true;
-    zirkyForm.value.provider = cfg.provider || 'openai';
+    const prov = cfg.provider || 'openrouter';
+    zirkyForm.value.provider = prov === 'openai' ? 'openrouter' : prov;
     zirkyForm.value.model = cfg.model || '';
-    zirkyForm.value.baseUrl = cfg.baseUrl || '';
+    const savedBase = cfg.baseUrl || '';
+    zirkyForm.value.baseUrl =
+      zirkyForm.value.provider === 'openrouter' && savedBase.includes('api.openai.com') ? '' : savedBase;
     zirkyForm.value.apiKey = '';
     fetchZirkyModels();
   } catch (e) {
@@ -2506,6 +2480,11 @@ onMounted(async () => {
     const focus = e?.detail?.focus || null;
     activeCategory.value = 'zirky';
     zirkyFocus.value = focus;
+    if (focus === 'local' && zirkyForm.value.provider === 'openrouter') {
+      selectLauncherZirkyProvider('ollama');
+    } else if (focus === 'provider') {
+      selectLauncherZirkyProvider('openrouter');
+    }
   });
   try {
     const savedWp = getSavedWallpaperConfig();

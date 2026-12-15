@@ -110,6 +110,10 @@
           </button>
         </nav>
 
+        <div class="px-3 mt-2.5">
+          <ZDiscordPill class="w-full justify-between" />
+        </div>
+
         <div class="flex-1"></div>
 
         <!-- User card & Account Switcher Popover -->
@@ -229,10 +233,6 @@
       <main
         class="z-workspace-pane-right relative flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden"
       >
-        <div class="absolute top-3.5 right-5 z-30">
-          <ZDiscordPill />
-        </div>
-
         <!-- Non-intrusive Explorer Mode Welcome Banner -->
         <div
           v-if="!session && !explorerBannerDismissed && !authChecking"
@@ -370,6 +370,9 @@
       :enabled="zirkyEnabled"
       :configured="zirkyConfigured"
       :context-label="`Launcher · ${activeTab || 'servers'}`"
+      :sessions="zirkySessions"
+      :on-save-session="saveLauncherZirkySession"
+      :on-delete-session="deleteLauncherZirkySession"
       :on-send="handleZirkyChat"
       @open-settings="openZirkySettings"
     />
@@ -407,6 +410,33 @@ import zirconTitle from './assets/zircon-title.svg';
 
 const zirkyEnabled = ref(false);
 const zirkyConfigured = ref(false);
+const zirkySessions = ref([]);
+
+async function loadLauncherZirkySessions() {
+  try {
+    zirkySessions.value = (await invoke('zirky_list_sessions')) || [];
+  } catch {
+    /* ignore */
+  }
+}
+
+async function saveLauncherZirkySession(session) {
+  try {
+    await invoke('zirky_save_session', { session });
+    await loadLauncherZirkySessions();
+  } catch {
+    /* ignore */
+  }
+}
+
+async function deleteLauncherZirkySession(id) {
+  try {
+    await invoke('zirky_delete_session', { id });
+    zirkySessions.value = zirkySessions.value.filter((s) => s.id !== id);
+  } catch {
+    /* ignore */
+  }
+}
 
 async function refreshZirkyState() {
   try {
@@ -415,8 +445,7 @@ async function refreshZirkyState() {
     zirkyConfigured.value =
       cfg.provider === 'ollama' ||
       cfg.provider === 'lmstudio' ||
-      Boolean(cfg.hasApiKey) ||
-      Boolean(cfg.hasOpenaiOauth);
+      Boolean(cfg.hasApiKey);
   } catch {
     /* ignore */
   }
@@ -431,6 +460,7 @@ function openZirkySettings(focus) {
 
 onMounted(() => {
   refreshZirkyState();
+  loadLauncherZirkySessions();
   window.addEventListener('zircon:zirky-updated', refreshZirkyState);
 });
 
@@ -612,6 +642,8 @@ function startViewEnter(key) {
   }, 1500);
 }
 
+const VIEW_LEAVE_DURATION_MS = 701;
+
 watch(view, (next, prev) => {
   if (!next || next === prev) return;
   mountedViews[next] = true;
@@ -631,17 +663,17 @@ watch(view, (next, prev) => {
     leaveTimers[currentlyShown] = setTimeout(() => {
       delete leavingViews[currentlyShown];
       delete leaveTimers[currentlyShown];
-    }, 960);
+    }, VIEW_LEAVE_DURATION_MS);
   }
 
   const anyLeaving = Object.keys(leavingViews).some((k) => k !== next && leavingViews[k]);
   if (anyLeaving) {
-    // Wait until every leaving piece finishes clearing 125vw offscreen before entering the new view
+    // Wait until every leaving piece finishes clearing 125vw offscreen, then enter ~1ms later
     pendingEnterTimer = setTimeout(() => {
       pendingEnterTimer = null;
       if (seq !== switchSeq) return;
       startViewEnter(next);
-    }, 960);
+    }, VIEW_LEAVE_DURATION_MS);
   } else {
     startViewEnter(next);
   }

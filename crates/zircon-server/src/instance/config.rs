@@ -194,6 +194,13 @@ impl ServerInstanceManager {
             .insert(instance_id.to_string(), config.clone());
 
         let instance_dir = self.instance_dir(instance_id);
+        let server_dir = instance_dir.join("server");
+        for stale_jar in ["server.jar", "fabric-server-launch.jar"] {
+            let p = server_dir.join(stale_jar);
+            if p.is_file() {
+                let _ = fs::remove_file(&p);
+            }
+        }
         let bom = Arc::new(
             BomService::new(
                 instance_dir.join("bom.json"),
