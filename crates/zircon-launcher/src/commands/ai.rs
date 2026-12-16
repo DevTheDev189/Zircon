@@ -278,105 +278,448 @@ pub async fn zirky_chat(
 ) -> Result<ZirkyChatResponse, String> {
     let cfg = resolve_effective_ai_config(&state, None, None).await;
     let settings_mutex = &state.settings;
+    let offline_mgr = &state.offline;
+    let modrinth_api = &state.modrinth;
 
     let exec_local: LocalToolExecutor<'_> = Box::new(move |name, args| {
-        let result = match name.as_str() {
-            "get_launcher_settings" => {
-                let s = settings_mutex.lock().unwrap().clone();
-                Some((true, serde_json::to_value(&s).unwrap_or_default(), None))
-            }
-            "get_system_specs" => {
-                let mut sys = sysinfo::System::new();
-                sys.refresh_memory();
-                let ram_gb =
-                    (sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0).round() as u64;
-                let cpus = std::thread::available_parallelism()
-                    .map(|n| n.get())
-                    .unwrap_or(4);
-                Some((
-                    true,
-                    serde_json::json!({ "totalRamGb": ram_gb, "cpuThreads": cpus }),
-                    None,
-                ))
-            }
-            "set_theme_appearance" => {
-                let mut s = settings_mutex.lock().unwrap();
-                if let Some(t) = args.get("theme").and_then(|v| v.as_str()) {
-                    s.theme = t.to_string();
+        Box::pin(async move {
+            let result = match name.as_str() {
+                "get_launcher_settings" => {
+                    let s = settings_mutex.lock().unwrap().clone();
+                    Some((true, serde_json::to_value(&s).unwrap_or_default(), None))
                 }
-                if let Some(bg) = args.get("bgTheme").and_then(|v| v.as_str()) {
-                    s.bg_theme = bg.to_string();
+                "get_system_specs" => {
+                    let mut sys = sysinfo::System::new();
+                    sys.refresh_memory();
+                    let ram_gb =
+                        (sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0).round() as u64;
+                    let cpus = std::thread::available_parallelism()
+                        .map(|n| n.get())
+                        .unwrap_or(4);
+                    Some((
+                        true,
+                        serde_json::json!({ "totalRamGb": ram_gb, "cpuThreads": cpus }),
+                        None,
+                    ))
                 }
-                if let Some(bs) = args.get("buttonStyle").and_then(|v| v.as_str()) {
-                    s.button_style = bs.to_string();
+                "set_theme_appearance" => {
+                    let mut s = settings_mutex.lock().unwrap();
+                    if let Some(t) = args.get("theme").and_then(|v| v.as_str()) {
+                        s.theme = t.to_string();
+                    }
+                    if let Some(bg) = args.get("bgTheme").and_then(|v| v.as_str()) {
+                        s.bg_theme = bg.to_string();
+                    }
+                    if let Some(bs) = args.get("buttonStyle").and_then(|v| v.as_str()) {
+                        s.button_style = bs.to_string();
+                    }
+                    if let Some(ge) = args.get("glassEffect").and_then(|v| v.as_str()) {
+                        s.glass_effect = ge.to_string();
+                    }
+                    persist_settings(&s);
+                    let payload = serde_json::to_value(&*s).unwrap_or_default();
+                    Some((
+                        true,
+                        serde_json::json!({ "applied": true, "theme": s.theme, "bgTheme": s.bg_theme }),
+                        Some(ZirkyUiAction {
+                            kind: "apply_settings".to_string(),
+                            payload,
+                        }),
+                    ))
                 }
-                if let Some(ge) = args.get("glassEffect").and_then(|v| v.as_str()) {
-                    s.glass_effect = ge.to_string();
+                "set_accessibility_options" => {
+                    let mut s = settings_mutex.lock().unwrap();
+                    if let Some(v) = args.get("uiScale").and_then(|v| v.as_f64()) {
+                        s.ui_scale = v.clamp(1.0, 1.4) as f32;
+                    }
+                    if let Some(v) = args.get("reduceMotion").and_then(|v| v.as_bool()) {
+                        s.reduce_motion = v;
+                    }
+                    if let Some(v) = args.get("highContrast").and_then(|v| v.as_bool()) {
+                        s.high_contrast = v;
+                    }
+                    if let Some(v) = args.get("fontFamily").and_then(|v| v.as_str()) {
+                        s.font_family = v.to_string();
+                    }
+                    if let Some(v) = args.get("colorblindBadges").and_then(|v| v.as_bool()) {
+                        s.colorblind_badges = v;
+                    }
+                    persist_settings(&s);
+                    let payload = serde_json::to_value(&*s).unwrap_or_default();
+                    Some((
+                        true,
+                        serde_json::json!({ "applied": true }),
+                        Some(ZirkyUiAction {
+                            kind: "apply_settings".to_string(),
+                            payload,
+                        }),
+                    ))
                 }
-                persist_settings(&s);
-                let payload = serde_json::to_value(&*s).unwrap_or_default();
-                Some((
-                    true,
-                    serde_json::json!({ "applied": true, "theme": s.theme, "bgTheme": s.bg_theme }),
-                    Some(ZirkyUiAction {
-                        kind: "apply_settings".to_string(),
-                        payload,
-                    }),
-                ))
-            }
-            "set_accessibility_options" => {
-                let mut s = settings_mutex.lock().unwrap();
-                if let Some(v) = args.get("uiScale").and_then(|v| v.as_f64()) {
-                    s.ui_scale = v.clamp(1.0, 1.4) as f32;
+                "tune_jvm_and_memory" => {
+                    let mut s = settings_mutex.lock().unwrap();
+                    if let Some(gb) = args.get("memoryGb").and_then(|v| v.as_u64()) {
+                        s.memory_gb = gb.clamp(2, 16) as u32;
+                    }
+                    if let Some(jvm) = args.get("customJvmArgs").and_then(|v| v.as_str()) {
+                        s.custom_jvm_args = if jvm.trim().is_empty() {
+                            None
+                        } else {
+                            Some(jvm.to_string())
+                        };
+                    }
+                    persist_settings(&s);
+                    Some((
+                        true,
+                        serde_json::json!({ "memoryGb": s.memory_gb, "customJvmArgs": s.custom_jvm_args }),
+                        None,
+                    ))
                 }
-                if let Some(v) = args.get("reduceMotion").and_then(|v| v.as_bool()) {
-                    s.reduce_motion = v;
+                "list_offline_instances" => {
+                    let list: Vec<serde_json::Value> = offline_mgr
+                        .list()
+                        .into_iter()
+                        .map(|inst| {
+                            let mod_count = offline_mgr.list_mods(&inst).len();
+                            serde_json::json!({
+                                "id": inst.id,
+                                "name": inst.name,
+                                "minecraftVersion": inst.minecraft_version,
+                                "loader": inst.mod_loader.r#type,
+                                "loaderVersion": inst.mod_loader.version,
+                                "modCount": mod_count,
+                            })
+                        })
+                        .collect();
+                    Some((true, serde_json::json!({ "instances": list }), None))
                 }
-                if let Some(v) = args.get("highContrast").and_then(|v| v.as_bool()) {
-                    s.high_contrast = v;
+                "get_offline_instance_details" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        Some(inst) => Some((true, serde_json::to_value(&inst).unwrap_or_default(), None)),
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                    }
                 }
-                if let Some(v) = args.get("fontFamily").and_then(|v| v.as_str()) {
-                    s.font_family = v.to_string();
+                "create_offline_instance" => {
+                    let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("New Instance");
+                    let mc_ver = args.get("mc_version").and_then(|v| v.as_str()).unwrap_or("1.21.4");
+                    let loader = args.get("loader_type").and_then(|v| v.as_str()).unwrap_or("fabric");
+                    let loader_ver = args.get("loader_version").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.create(name, mc_ver, loader, loader_ver) {
+                        Ok(inst) => Some((true, serde_json::to_value(&inst).unwrap_or_default(), None)),
+                        Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                    }
                 }
-                if let Some(v) = args.get("colorblindBadges").and_then(|v| v.as_bool()) {
-                    s.colorblind_badges = v;
+                "update_offline_instance" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(mut inst) => {
+                            if let Some(n) = args.get("name").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                                inst.name = n.trim().to_string();
+                            }
+                            if let Some(mc) = args.get("mc_version").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                                inst.minecraft_version = mc.trim().to_string();
+                            }
+                            if let Some(lt) = args.get("loader_type").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                                inst.mod_loader.r#type = lt.trim().to_lowercase();
+                            }
+                            if let Some(lv) = args.get("loader_version").and_then(|v| v.as_str()) {
+                                inst.mod_loader.version = lv.trim().to_string();
+                            }
+                            if let Some(ja) = args.get("java_args").and_then(|v| v.as_str()) {
+                                inst.java_args = ja.to_string();
+                            }
+                            match offline_mgr.save(&inst) {
+                                Ok(()) => Some((true, serde_json::to_value(&inst).unwrap_or_default(), None)),
+                                Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                            }
+                        }
+                    }
                 }
-                persist_settings(&s);
-                let payload = serde_json::to_value(&*s).unwrap_or_default();
-                Some((
-                    true,
-                    serde_json::json!({ "applied": true }),
-                    Some(ZirkyUiAction {
-                        kind: "apply_settings".to_string(),
-                        payload,
-                    }),
-                ))
-            }
-            "tune_jvm_and_memory" => {
-                let mut s = settings_mutex.lock().unwrap();
-                if let Some(gb) = args.get("memoryGb").and_then(|v| v.as_u64()) {
-                    s.memory_gb = gb.clamp(2, 16) as u32;
+                "list_offline_mods" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => {
+                            let mods: Vec<serde_json::Value> = offline_mgr
+                                .list_mods(&inst)
+                                .into_iter()
+                                .filter_map(|p| {
+                                    let fname = p.file_name()?.to_string_lossy().to_string();
+                                    let enabled = !fname.ends_with(".disabled");
+                                    Some(serde_json::json!({ "filename": fname, "enabled": enabled }))
+                                })
+                                .collect();
+                            Some((true, serde_json::json!({ "mods": mods }), None))
+                        }
+                    }
                 }
-                if let Some(jvm) = args.get("customJvmArgs").and_then(|v| v.as_str()) {
-                    s.custom_jvm_args = if jvm.trim().is_empty() {
-                        None
+                "search_offline_modrinth" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => {
+                            let loader = if inst.mod_loader.r#type.eq_ignore_ascii_case("vanilla") {
+                                None
+                            } else {
+                                Some(inst.mod_loader.r#type.as_str())
+                            };
+                            match modrinth_api
+                                .search_mods_with_type(query, Some(&inst.minecraft_version), loader, Some("mod"))
+                                .await
+                            {
+                                Ok(hits) => {
+                                    let trimmed: Vec<serde_json::Value> = hits
+                                        .into_iter()
+                                        .take(10)
+                                        .map(|h| {
+                                            serde_json::json!({
+                                                "projectId": h.project_id,
+                                                "slug": h.slug,
+                                                "title": h.title,
+                                                "description": h.description,
+                                                "downloads": h.downloads,
+                                            })
+                                        })
+                                        .collect();
+                                    Some((true, serde_json::json!({ "results": trimmed }), None))
+                                }
+                                Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                            }
+                        }
+                    }
+                }
+                "install_offline_mod" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let project_id = args.get("project_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let version_id = args.get("version_id").and_then(|v| v.as_str());
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => {
+                            let loader = if inst.mod_loader.r#type.eq_ignore_ascii_case("vanilla") {
+                                None
+                            } else {
+                                Some(inst.mod_loader.r#type.as_str())
+                            };
+                            match modrinth_api
+                                .list_project_versions(project_id, Some(&inst.minecraft_version), loader)
+                                .await
+                            {
+                                Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                                Ok(versions) => {
+                                    let picked = version_id
+                                        .and_then(|vid| versions.iter().find(|v| v.id == vid))
+                                        .or_else(|| versions.first());
+                                    let Some(ver) = picked else {
+                                        return Some((
+                                            false,
+                                            serde_json::json!({ "error": format!("No compatible version found for MC {} ({})", inst.minecraft_version, inst.mod_loader.r#type) }),
+                                            None,
+                                        ));
+                                    };
+                                    let Some(file) = ver.files.iter().find(|f| f.primary).or_else(|| ver.files.first()) else {
+                                        return Some((false, serde_json::json!({ "error": "Mod version has no downloadable files" }), None));
+                                    };
+                                    let mods_dir = offline_mgr.mods_dir(&inst);
+                                    let _ = std::fs::create_dir_all(&mods_dir);
+                                    match reqwest::get(&file.url).await {
+                                        Ok(resp) => match resp.bytes().await {
+                                            Ok(bytes) => {
+                                                let dest = mods_dir.join(&file.filename);
+                                                match std::fs::write(&dest, &bytes) {
+                                                    Ok(()) => Some((
+                                                        true,
+                                                        serde_json::json!({ "installed": file.filename, "version": ver.version_number }),
+                                                        None,
+                                                    )),
+                                                    Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                                                }
+                                            }
+                                            Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                                        },
+                                        Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "toggle_offline_mod" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let filename = args.get("filename").and_then(|v| v.as_str()).unwrap_or("");
+                    let enabled = args.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => match offline_mgr.set_mod_enabled(&inst, filename, enabled) {
+                            Ok(()) => Some((true, serde_json::json!({ "filename": filename, "enabled": enabled }), None)),
+                            Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                        },
+                    }
+                }
+                "remove_offline_mod" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let filename = args.get("filename").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => match offline_mgr.delete_mod(&inst, filename) {
+                            Ok(()) => Some((true, serde_json::json!({ "removed": filename }), None)),
+                            Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                        },
+                    }
+                }
+                "read_offline_crash_logs" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let max_lines = args.get("lines").and_then(|v| v.as_u64()).unwrap_or(100).clamp(10, 250) as usize;
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(_inst) => {
+                            let inst_dir = offline_mgr.instance_dir(id);
+                            let mut latest_crash: Option<serde_json::Value> = None;
+                            let crash_dir = inst_dir.join("crash-reports");
+                            if crash_dir.is_dir() {
+                                if let Ok(entries) = std::fs::read_dir(&crash_dir) {
+                                    let mut files: Vec<_> = entries
+                                        .flatten()
+                                        .filter(|e| e.path().is_file())
+                                        .collect();
+                                    files.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+                                    if let Some(newest) = files.last() {
+                                        if let Ok(raw) = std::fs::read_to_string(newest.path()) {
+                                            let snippet: String = raw.lines().take(max_lines).collect::<Vec<_>>().join("\n");
+                                            latest_crash = Some(serde_json::json!({
+                                                "file": newest.file_name().to_string_lossy(),
+                                                "content": snippet,
+                                            }));
+                                        }
+                                    }
+                                }
+                            }
+                            let mut latest_log: Option<String> = None;
+                            let log_path = inst_dir.join("logs").join("latest.log");
+                            if log_path.is_file() {
+                                if let Ok(raw) = std::fs::read_to_string(&log_path) {
+                                    let lines: Vec<&str> = raw.lines().collect();
+                                    let start = lines.len().saturating_sub(max_lines);
+                                    latest_log = Some(lines[start..].join("\n"));
+                                }
+                            }
+                            Some((
+                                true,
+                                serde_json::json!({
+                                    "crashReport": latest_crash,
+                                    "latestLogTail": latest_log,
+                                }),
+                                None,
+                            ))
+                        }
+                    }
+                }
+                "list_offline_files" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let subpath = args.get("subpath").and_then(|v| v.as_str()).unwrap_or("");
+                    let inst_dir = offline_mgr.instance_dir(id);
+                    if !inst_dir.exists() {
+                        Some((false, serde_json::json!({ "error": "Offline instance not found" }), None))
                     } else {
-                        Some(jvm.to_string())
-                    };
+                        match safe_resolve_offline_path(&inst_dir, subpath) {
+                            Err(e) => Some((false, serde_json::json!({ "error": e }), None)),
+                            Ok(target) => {
+                                let mut items = Vec::new();
+                                if let Ok(entries) = std::fs::read_dir(&target) {
+                                    for entry in entries.flatten().take(150) {
+                                        let meta = entry.metadata().ok();
+                                        items.push(serde_json::json!({
+                                            "name": entry.file_name().to_string_lossy(),
+                                            "isDir": meta.as_ref().map(|m| m.is_dir()).unwrap_or(false),
+                                            "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                                        }));
+                                    }
+                                }
+                                Some((true, serde_json::json!({ "entries": items }), None))
+                            }
+                        }
+                    }
                 }
-                persist_settings(&s);
-                Some((
-                    true,
-                    serde_json::json!({ "memoryGb": s.memory_gb, "customJvmArgs": s.custom_jvm_args }),
-                    None,
-                ))
-            }
-            _ => None,
-        };
-        Box::pin(std::future::ready(result))
+                "read_offline_file" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let rel = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                    let inst_dir = offline_mgr.instance_dir(id);
+                    match safe_resolve_offline_path(&inst_dir, rel) {
+                        Err(e) => Some((false, serde_json::json!({ "error": e }), None)),
+                        Ok(target) => match std::fs::read_to_string(&target) {
+                            Ok(raw) => {
+                                let snippet: String = raw.lines().take(200).collect::<Vec<_>>().join("\n");
+                                Some((true, serde_json::json!({ "path": rel, "content": snippet }), None))
+                            }
+                            Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                        },
+                    }
+                }
+                "write_offline_file" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let rel = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                    let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                    let lower = rel.to_ascii_lowercase();
+                    if lower.ends_with(".jar") || lower.ends_with(".exe") || lower.ends_with(".dll") {
+                        Some((false, serde_json::json!({ "error": "Refusing to overwrite binary files" }), None))
+                    } else {
+                        let inst_dir = offline_mgr.instance_dir(id);
+                        match safe_resolve_offline_path(&inst_dir, rel) {
+                            Err(e) => Some((false, serde_json::json!({ "error": e }), None)),
+                            Ok(target) => {
+                                if let Some(parent) = target.parent() {
+                                    let _ = std::fs::create_dir_all(parent);
+                                }
+                                match std::fs::write(&target, content) {
+                                    Ok(()) => Some((true, serde_json::json!({ "written": rel, "bytes": content.len() }), None)),
+                                    Err(e) => Some((false, serde_json::json!({ "error": e.to_string() }), None)),
+                                }
+                            }
+                        }
+                    }
+                }
+                "launch_offline_instance" => {
+                    let id = args.get("instance_id").and_then(|v| v.as_str()).unwrap_or("");
+                    match offline_mgr.load(id) {
+                        None => Some((false, serde_json::json!({ "error": "Offline instance not found" }), None)),
+                        Some(inst) => Some((
+                            true,
+                            serde_json::json!({ "launching": true, "instanceId": inst.id, "name": inst.name }),
+                            Some(ZirkyUiAction {
+                                kind: "launch_offline_instance".to_string(),
+                                payload: serde_json::json!({ "instanceId": inst.id, "name": inst.name }),
+                            }),
+                        )),
+                    }
+                }
+                _ => None,
+            };
+            result
+        })
     });
 
     run_zirky_chat(&cfg, &messages, &context, exec_local).await
+}
+
+fn safe_resolve_offline_path(instance_dir: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    let trimmed = rel.trim().trim_start_matches(['/', '\\']);
+    let rel_path = std::path::Path::new(trimmed);
+    for comp in rel_path.components() {
+        match comp {
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {
+                return Err("Invalid path: traversal outside instance directory is not allowed".to_string());
+            }
+            _ => {}
+        }
+    }
+    Ok(if trimmed.is_empty() {
+        instance_dir.to_path_buf()
+    } else {
+        instance_dir.join(rel_path)
+    })
 }
 
 fn sanitize_launcher_session_id(raw: &str) -> Option<String> {

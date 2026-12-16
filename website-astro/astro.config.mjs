@@ -23,7 +23,9 @@ export default defineConfig({
     resolve: {
       alias: {
         '@zircon/ui': sharedUiSrc,
+        vue: path.resolve(__dirname, 'node_modules/vue'),
       },
+      dedupe: ['vue'],
     },
     server: {
       fs: {

@@ -480,6 +480,8 @@ async function handleZirkyChat(history) {
     if (act.kind === 'apply_settings' && act.payload) {
       applyTheme(act.payload);
       applyAccessibilitySettings(act.payload);
+    } else if (act.kind === 'launch_offline_instance' && act.payload?.instanceId) {
+      invoke('launch_offline_instance', { id: act.payload.instanceId }).catch(() => {});
     }
   }
   return {

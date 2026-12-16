@@ -58,7 +58,10 @@ pub struct ToolSchema {
 }
 
 pub type LocalToolExecutor<'a> = Box<
-    dyn FnMut(String, Value) -> Pin<Box<dyn Future<Output = Option<(bool, Value, Option<ZirkyUiAction>)>> + Send>>
+    dyn FnMut(
+            String,
+            Value,
+        ) -> Pin<Box<dyn Future<Output = Option<(bool, Value, Option<ZirkyUiAction>)>> + Send + 'a>>
         + Send
         + 'a,
 >;
@@ -117,6 +120,167 @@ pub fn launcher_tool_schemas() -> Vec<ToolSchema> {
                     "memoryGb": { "type": "integer", "minimum": 2, "maximum": 16 },
                     "customJvmArgs": { "type": "string" }
                 }
+            }),
+        },
+        ToolSchema {
+            name: "list_offline_instances".into(),
+            description: "Lists all local singleplayer/offline Minecraft instances with ID, name, MC version, loader, and mod count.".into(),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolSchema {
+            name: "get_offline_instance_details".into(),
+            description: "Gets full configuration details for a specific offline instance.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "instance_id": { "type": "string" } },
+                "required": ["instance_id"]
+            }),
+        },
+        ToolSchema {
+            name: "create_offline_instance".into(),
+            description: "Creates a new local offline/singleplayer Minecraft instance.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "mc_version": { "type": "string" },
+                    "loader_type": { "type": "string", "enum": ["vanilla", "fabric", "forge", "neoforge", "quilt"] },
+                    "loader_version": { "type": "string" }
+                },
+                "required": ["name", "mc_version", "loader_type"]
+            }),
+        },
+        ToolSchema {
+            name: "update_offline_instance".into(),
+            description: "Updates an offline instance's name, Minecraft version, loader type/version, or Java args.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "mc_version": { "type": "string" },
+                    "loader_type": { "type": "string" },
+                    "loader_version": { "type": "string" },
+                    "java_args": { "type": "string" }
+                },
+                "required": ["instance_id"]
+            }),
+        },
+        ToolSchema {
+            name: "list_offline_mods".into(),
+            description: "Lists all enabled and disabled mods in an offline instance's mods folder.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "instance_id": { "type": "string" } },
+                "required": ["instance_id"]
+            }),
+        },
+        ToolSchema {
+            name: "search_offline_modrinth".into(),
+            description: "Searches Modrinth for mods compatible with an offline instance's Minecraft version and mod loader.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "query": { "type": "string" }
+                },
+                "required": ["instance_id", "query"]
+            }),
+        },
+        ToolSchema {
+            name: "install_offline_mod".into(),
+            description: "Downloads and installs a Modrinth mod into an offline instance's mods folder.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "project_id": { "type": "string" },
+                    "version_id": { "type": "string" }
+                },
+                "required": ["instance_id", "project_id"]
+            }),
+        },
+        ToolSchema {
+            name: "toggle_offline_mod".into(),
+            description: "Enables or disables a mod in an offline instance (renaming .jar <-> .jar.disabled).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "filename": { "type": "string" },
+                    "enabled": { "type": "boolean" }
+                },
+                "required": ["instance_id", "filename", "enabled"]
+            }),
+        },
+        ToolSchema {
+            name: "remove_offline_mod".into(),
+            description: "Removes a mod JAR from an offline instance's mods folder.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "filename": { "type": "string" }
+                },
+                "required": ["instance_id", "filename"]
+            }),
+        },
+        ToolSchema {
+            name: "read_offline_crash_logs".into(),
+            description: "Reads the newest crash report and latest.log tail for an offline instance to diagnose launch errors.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "lines": { "type": "integer", "minimum": 10, "maximum": 250 }
+                },
+                "required": ["instance_id"]
+            }),
+        },
+        ToolSchema {
+            name: "list_offline_files".into(),
+            description: "Lists files and folders inside an offline instance directory (e.g. config, logs, saves).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "subpath": { "type": "string" }
+                },
+                "required": ["instance_id"]
+            }),
+        },
+        ToolSchema {
+            name: "read_offline_file".into(),
+            description: "Reads a text or config file inside an offline instance (e.g. options.txt, config/sodium-options.json).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "path": { "type": "string" }
+                },
+                "required": ["instance_id", "path"]
+            }),
+        },
+        ToolSchema {
+            name: "write_offline_file".into(),
+            description: "Writes or updates a text/config file inside an offline instance (sandboxed to the instance directory).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instance_id": { "type": "string" },
+                    "path": { "type": "string" },
+                    "content": { "type": "string" }
+                },
+                "required": ["instance_id", "path", "content"]
+            }),
+        },
+        ToolSchema {
+            name: "launch_offline_instance".into(),
+            description: "Launches an offline/singleplayer Minecraft instance in Zircon Launcher.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "instance_id": { "type": "string" } },
+                "required": ["instance_id"]
             }),
         },
     ]
