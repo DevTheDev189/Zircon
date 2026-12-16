@@ -33,16 +33,31 @@ const READ_TIMEOUT: Duration = Duration::from_secs(3);
 /// Pings `host:port` and returns the parsed status. Errors when the server is
 /// unreachable, times out, or sends an unreadable response.
 pub async fn ping_status(host: &str, port: u16) -> Result<ServerStatus, LauncherError> {
+    ping_status_with_slug(host, port, None).await
+}
+
+/// Pings `host:port`, injecting `\0ZIRCON:<slug>` into the Minecraft status
+/// handshake when `slug` is `Some` so single-port multiplexed servers route
+/// the ping to the matching instance.
+pub async fn ping_status_with_slug(
+    host: &str,
+    port: u16,
+    slug: Option<&str>,
+) -> Result<ServerStatus, LauncherError> {
     let mut stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host, port)))
         .await
         .map_err(|_| LauncherError::Network(format!("status ping to {host}:{port} timed out")))?
         .map_err(LauncherError::from)?;
 
     // Handshake: [0x00][protocol][host len][host][port][next state 1 = status].
+    let handshake_host = match slug.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => format!("{host}\0ZIRCON:{s}"),
+        None => host.to_string(),
+    };
     let mut handshake = Vec::new();
     write_varint(&mut handshake, 0x00);
     write_varint(&mut handshake, -1); // any protocol — we only want status
-    let host_bytes = host.as_bytes();
+    let host_bytes = handshake_host.as_bytes();
     write_varint(&mut handshake, host_bytes.len() as i32);
     handshake.extend_from_slice(host_bytes);
     handshake.extend_from_slice(&port.to_be_bytes());

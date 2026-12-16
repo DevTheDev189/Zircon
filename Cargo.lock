@@ -7499,7 +7499,7 @@ dependencies = [
 
 [[package]]
 name = "zircon-core"
-version = "0.9.10"
+version = "0.9.11"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -7525,7 +7525,7 @@ dependencies = [
 
 [[package]]
 name = "zircon-launcher"
-version = "0.9.10"
+version = "0.9.11"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -7571,7 +7571,7 @@ dependencies = [
 
 [[package]]
 name = "zircon-server"
-version = "0.9.10"
+version = "0.9.11"
 dependencies = [
  "async-trait",
  "axum",

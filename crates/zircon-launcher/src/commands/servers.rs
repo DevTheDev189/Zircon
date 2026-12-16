@@ -140,6 +140,20 @@ pub(crate) fn candidate_base_urls(host: &str, port: u16, use_https: bool) -> Vec
     urls
 }
 
+fn resolve_branding_url(base_url: &str, raw: &str) -> String {
+    if raw.starts_with("http://") || raw.starts_with("https://") {
+        raw.to_string()
+    } else {
+        let base = base_url.trim_end_matches('/');
+        let path = if raw.starts_with('/') {
+            raw.to_string()
+        } else {
+            format!("/{raw}")
+        };
+        format!("{base}{path}")
+    }
+}
+
 /// Fetches the online status of a server: player count + latency from a
 /// Minecraft status ping, plus the wrapper's public status when one is present.
 /// `use_https` selects the scheme for the wrapper HTTP call.
@@ -149,13 +163,18 @@ pub async fn server_status(
     address: String,
     use_https: bool,
 ) -> Result<Option<ServerStatusInfo>, String> {
-    let (host, port) = servers::parse_server_address(&address);
+    let parsed = servers::parse_server_address_with_slug(&address);
+    let (host, port, slug) = (parsed.host, parsed.port, parsed.slug);
     let url_host = servers::format_host(&host);
 
-    let (ping, wrapper) = tokio::join!(
-        crate::status::ping_status(&host, port),
-        fetch_wrapper_status_candidates(&state.http, &url_host, port, use_https),
+    let (ping, wrapper_match) = tokio::join!(
+        crate::status::ping_status_with_slug(&host, port, slug.as_deref()),
+        fetch_wrapper_status_candidates_with_slug(&state.http, &url_host, port, slug.as_deref(), use_https),
     );
+    let (wrapper, matched_base) = match wrapper_match {
+        Some((w, b)) => (Some(w), Some(b)),
+        None => (None, None),
+    };
 
     let (online, max, version, running, wakeable, ping_ms) = match (&ping, &wrapper) {
         (Ok(p), Some(w)) => {
@@ -193,28 +212,16 @@ pub async fn server_status(
 
     let (icon_url, banner_url, banner_is_animated) = match &wrapper {
         Some(w) => {
-            let scheme = if use_https { "https" } else { "http" };
-            let base = if port == 25565 || (use_https && port == 443) {
-                format!("{scheme}://{url_host}")
-            } else if use_https {
-                format!("{scheme}://{url_host}/{port}")
-            } else {
-                format!("{scheme}://{url_host}:{port}")
-            };
-            let icon = w.icon_url.as_ref().map(|u| {
-                if u.starts_with("http://") || u.starts_with("https://") {
-                    u.clone()
-                } else {
-                    format!("{base}{u}")
-                }
-            });
-            let banner = w.banner_url.as_ref().map(|u| {
-                if u.starts_with("http://") || u.starts_with("https://") {
-                    u.clone()
-                } else {
-                    format!("{base}{u}")
-                }
-            });
+            let fallback_base = candidate_base_urls_with_slug(&url_host, port, slug.as_deref(), use_https)
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| {
+                    let scheme = if use_https { "https" } else { "http" };
+                    format!("{scheme}://{url_host}")
+                });
+            let base = matched_base.as_deref().unwrap_or(&fallback_base);
+            let icon = w.icon_url.as_ref().map(|u| resolve_branding_url(base, u));
+            let banner = w.banner_url.as_ref().map(|u| resolve_branding_url(base, u));
             (icon, banner, w.banner_is_animated)
         }
         None => (None, None, false),
@@ -252,15 +259,16 @@ pub(crate) async fn fetch_wrapper_status(http: &reqwest::Client, base_url: &str)
     serde_json::from_str(&body).ok()
 }
 
-pub(crate) async fn fetch_wrapper_status_candidates(
+pub(crate) async fn fetch_wrapper_status_candidates_with_slug(
     http: &reqwest::Client,
     host: &str,
     port: u16,
+    slug: Option<&str>,
     use_https: bool,
-) -> Option<WrapperStatus> {
-    for url in candidate_base_urls(host, port, use_https) {
+) -> Option<(WrapperStatus, String)> {
+    for url in candidate_base_urls_with_slug(host, port, slug, use_https) {
         if let Some(status) = fetch_wrapper_status(http, &url).await {
-            return Some(status);
+            return Some((status, url));
         }
     }
     None
@@ -357,7 +365,7 @@ pub async fn probe_server(
     let url_host = servers::format_host(&host);
     let is_local = servers::is_loopback_host(&host);
 
-    let ping_fut = crate::status::ping_status(&host, port);
+    let ping_fut = crate::status::ping_status_with_slug(&host, port, slug.as_deref());
 
     let probe_zircon_fut = async {
         let schemes = if is_explicit_https {
@@ -374,17 +382,17 @@ pub async fn probe_server(
             for base_url in candidate_base_urls_with_slug(&url_host, port, slug.as_deref(), use_https) {
                 if let Ok(bom) = fetch_bom(&state.http, &base_url).await {
                     let wrapper = fetch_wrapper_status(&state.http, &base_url).await;
-                    return (Some(bom), wrapper, use_https);
+                    return (Some(bom), wrapper, use_https, Some(base_url));
                 }
                 if let Some(wrapper) = fetch_wrapper_status(&state.http, &base_url).await {
-                    return (None, Some(wrapper), use_https);
+                    return (None, Some(wrapper), use_https, Some(base_url));
                 }
             }
         }
-        (None, None, is_explicit_https)
+        (None, None, is_explicit_https, None)
     };
 
-    let (ping_res, (bom, wrapper, use_https)) = tokio::join!(ping_fut, probe_zircon_fut);
+    let (ping_res, (bom, wrapper, use_https, matched_base)) = tokio::join!(ping_fut, probe_zircon_fut);
 
     let is_zircon = bom.is_some() || wrapper.is_some();
 
@@ -422,10 +430,14 @@ pub async fn probe_server(
         (0, 0, 0, None)
     };
 
-    let canonical_addr = if port == 25565 {
+    let host_port = if port == 25565 {
         host.clone()
     } else {
         format!("{host}:{port}")
+    };
+    let canonical_addr = match slug.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => format!("{host_port}/{s}"),
+        None => host_port,
     };
 
     let name = if let Some(title) = bom.as_ref().and_then(|b| b.server_title.as_deref()).filter(|t| !t.trim().is_empty()) {
@@ -441,40 +453,33 @@ pub async fn probe_server(
         canonical_addr.clone()
     };
 
+    let fallback_base = candidate_base_urls_with_slug(&url_host, port, slug.as_deref(), use_https)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| {
+            let scheme = if use_https { "https" } else { "http" };
+            format!("{scheme}://{url_host}")
+        });
+    let branding_base = matched_base.as_deref().unwrap_or(&fallback_base);
+
     let (icon_url, banner_url, banner_is_animated) = if let Some(ref b) = bom {
         if let Some(ref branding) = b.branding {
-            let scheme = if use_https { "https" } else { "http" };
-            let base = if port == 25565 || (use_https && port == 443) {
-                format!("{scheme}://{url_host}")
-            } else if use_https {
-                format!("{scheme}://{url_host}/{port}")
-            } else {
-                format!("{scheme}://{url_host}:{port}")
-            };
-            let icon = branding.icon_url.as_ref().map(|u| {
-                if u.starts_with("http://") || u.starts_with("https://") {
-                    u.clone()
-                } else {
-                    format!("{base}{u}")
-                }
-            });
-            let banner = branding.banner_url.as_ref().map(|u| {
-                if u.starts_with("http://") || u.starts_with("https://") {
-                    u.clone()
-                } else {
-                    format!("{base}{u}")
-                }
-            });
+            let icon = branding.icon_url.as_ref().map(|u| resolve_branding_url(branding_base, u));
+            let banner = branding.banner_url.as_ref().map(|u| resolve_branding_url(branding_base, u));
             (icon, banner, branding.banner_is_animated)
         } else {
             (
-                wrapper.as_ref().and_then(|w| w.icon_url.clone()),
-                wrapper.as_ref().and_then(|w| w.banner_url.clone()),
+                wrapper.as_ref().and_then(|w| w.icon_url.as_ref().map(|u| resolve_branding_url(branding_base, u))),
+                wrapper.as_ref().and_then(|w| w.banner_url.as_ref().map(|u| resolve_branding_url(branding_base, u))),
                 wrapper.as_ref().map(|w| w.banner_is_animated).unwrap_or(false),
             )
         }
     } else if let Some(ref w) = wrapper {
-        (w.icon_url.clone(), w.banner_url.clone(), w.banner_is_animated)
+        (
+            w.icon_url.as_ref().map(|u| resolve_branding_url(branding_base, u)),
+            w.banner_url.as_ref().map(|u| resolve_branding_url(branding_base, u)),
+            w.banner_is_animated,
+        )
     } else {
         (None, None, false)
     };
@@ -589,12 +594,13 @@ pub(crate) async fn wake_if_needed(
     base_url: &str,
     host: &str,
     port: u16,
+    slug: Option<&str>,
     cancel: &LaunchCancellationHandle,
 ) -> Result<WakeOutcome, LauncherError> {
     cancel.guard_active()?;
     let wrapper = fetch_wrapper_status(http, base_url).await;
     let wrapper_present = wrapper.is_some();
-    let mut ping_ok = crate::status::ping_status(host, port).await.is_ok();
+    let mut ping_ok = crate::status::ping_status_with_slug(host, port, slug).await.is_ok();
     if !ping_ok {
         // Fallback: If full SLP status ping failed (e.g. enable-status=false in server.properties,
         // or SLP response was suppressed), verify if TCP port is actually open to avoid false-positive

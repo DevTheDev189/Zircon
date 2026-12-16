@@ -170,8 +170,16 @@ pub(crate) async fn run_online_flow(
     // If the server is asleep or waking, send the wakeup call now so it can
     // boot in the background while we fetch the BOM, verify trust, and sync
     // packs/mods.
-    let wake_outcome =
-        wake_if_needed(&state.http, app, &base_url, &host, port, &state.launch_cancellation).await?;
+    let wake_outcome = wake_if_needed(
+        &state.http,
+        app,
+        &base_url,
+        &host,
+        port,
+        slug.as_deref(),
+        &state.launch_cancellation,
+    )
+    .await?;
     state.launch_cancellation.guard_active()?;
 
     // A player is committed to joining: keep the server awake while the rest
