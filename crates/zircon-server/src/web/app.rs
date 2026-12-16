@@ -226,16 +226,15 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/instances/:id/join-intent",
-            post(instance_controller::register_join_intent),
+            post(instance_controller::register_join_intent_by_port),
         )
-        // Path-based port routing for HTTPS reverse proxies: the launcher's
-        // base URL may carry the instance port as a path segment, so the
-        // wakeup / join-intent endpoints are reachable at /:port/api/... too.
-        // Both handlers resolve the instance from the request body.
-        .route("/:port/api/wakeup", post(config_routes::wakeup_server))
+        // Path-based port/slug routing for HTTPS reverse proxies: the launcher's
+        // base URL may carry the instance port or slug as a path segment, so the
+        // wakeup / join-intent endpoints resolve :port first before body fallback.
+        .route("/:port/api/wakeup", post(config_routes::wakeup_server_by_port))
         .route(
             "/:port/api/join-intent",
-            post(instance_controller::register_join_intent),
+            post(instance_controller::register_join_intent_by_port),
         )
         .route("/api/wakeup", post(config_routes::wakeup_server))
         .route("/pack.mrpack", get(instance_controller::download_active_mrpack))
@@ -1001,7 +1000,7 @@ fn prepare_ai_chat(
     let mut messages = vec![serde_json::json!({
         "role": "system",
         "content": format!(
-            "You are Zirky, a helpful, concise Minecraft Server Manager assistant inside Zircon. Zircon lets admins configure both Server-Side and Client-Side mods on an instance (each mod has a side: 'server', 'client', or 'both'): 'server'-only mods run strictly on the server, while any mods marked as 'client' or 'both' are included in the server's Bill of Materials manifest and automatically downloaded to players' local mods folders by Zircon Launcher when they join. Use the provided tools when inspecting server status, crash logs, mods, players, or making requested changes.{ctx_note}"
+            "You are Zirky, an autonomous Minecraft Server Manager assistant inside Zircon. Zircon lets admins configure both Server-Side and Client-Side mods on an instance (each mod has a side: 'server', 'client', or 'both'): 'server'-only mods run strictly on the server, while any mods marked as 'client' or 'both' are included in the server's Bill of Materials manifest and automatically downloaded to players' local mods folders by Zircon Launcher when they join. You can also upgrade or change Minecraft and mod loader versions (e.g., Fabric Loader 0.19.4 -> 0.19.5+) using `update_instance_versions`. CRITICAL: Work continuously and autonomously until the task is completely finished and verified. NEVER output a status update like 'Let me check...' or 'Disabling them now:' and stop without calling a tool — emit all needed tool calls directly, inspect their results, apply fixes, and verify before giving your final summary.{ctx_note}"
         )
     })];
     if let Some(arr) = payload["messages"].as_array() {
@@ -1037,7 +1036,7 @@ async fn ai_chat(
 
     let mut tool_events: Vec<serde_json::Value> = Vec::new();
 
-    for _ in 0..4 {
+    for _ in 0..16 {
         let mut req = client.post(&ctx.endpoint).json(&serde_json::json!({
             "model": ctx.model,
             "messages": ctx.messages,
@@ -1149,13 +1148,19 @@ async fn ai_chat_stream(
             }
         };
 
-        for _ in 0..4 {
-            let mut req = client.post(&ctx.endpoint).json(&serde_json::json!({
+        let mut has_streamed_text = false;
+
+        for turn in 0..17 {
+            let allow_tools = turn < 16;
+            let mut body_json = serde_json::json!({
                 "model": ctx.model,
                 "messages": ctx.messages,
-                "tools": ctx.tool_defs,
                 "stream": true,
-            }));
+            });
+            if allow_tools {
+                body_json["tools"] = serde_json::json!(ctx.tool_defs);
+            }
+            let mut req = client.post(&ctx.endpoint).json(&body_json);
             if let Some(ref key) = ctx.api_key {
                 req = req.bearer_auth(key);
             }
@@ -1202,6 +1207,8 @@ async fn ai_chat_stream(
             let mut acc_calls: std::collections::BTreeMap<usize, AccCall> =
                 std::collections::BTreeMap::new();
             let mut buffer = String::new();
+            let mut turn_text = String::new();
+            let mut turn_started_text = false;
 
             loop {
                 match resp.chunk().await {
@@ -1222,6 +1229,18 @@ async fn ai_chat_stream(
                             };
                             let delta = &val["choices"][0]["delta"];
                             if let Some(text) = delta["content"].as_str().filter(|s| !s.is_empty()) {
+                                if !turn_started_text {
+                                    turn_started_text = true;
+                                    if has_streamed_text {
+                                        let _ = tx
+                                            .send(Ok(Event::default()
+                                                .event("token")
+                                                .data(serde_json::json!({ "text": "\n\n" }).to_string())))
+                                            .await;
+                                    }
+                                    has_streamed_text = true;
+                                }
+                                turn_text.push_str(text);
                                 let _ = tx
                                     .send(Ok(Event::default()
                                         .event("token")
@@ -1253,7 +1272,7 @@ async fn ai_chat_stream(
                 }
             }
 
-            if acc_calls.is_empty() {
+            if acc_calls.is_empty() || !allow_tools {
                 let _ = tx.send(Ok(Event::default().event("done").data("{}"))).await;
                 return;
             }
@@ -1273,7 +1292,7 @@ async fn ai_chat_stream(
                 .collect();
             ctx.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": serde_json::Value::Null,
+                "content": if turn_text.is_empty() { serde_json::Value::Null } else { serde_json::json!(turn_text) },
                 "tool_calls": tool_calls_json,
             }));
 

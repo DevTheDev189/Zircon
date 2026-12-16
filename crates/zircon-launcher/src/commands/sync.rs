@@ -94,8 +94,7 @@ pub(crate) fn resolve_mc_and_loader(
     // 2. Try server instance (strip "server:" prefix if present)
     let address = instance_id.strip_prefix("server:").unwrap_or(instance_id).trim();
     if !address.is_empty() {
-        let (host, port) = servers::parse_server_address(address);
-        let game_dir = servers::instance_game_dir(&host, port);
+        let game_dir = servers::instance_game_dir_for_address(address);
         let cached_bom_file = game_dir.join("server-bom.json");
         if let Ok(content) = std::fs::read_to_string(&cached_bom_file) {
             if let Ok(bom) = serde_json::from_str::<zircon_core::model::BillOfMaterials>(&content) {
@@ -124,10 +123,11 @@ pub async fn get_server_instance_mods(
     let clean_addr = address.trim().to_string();
     let is_explicit_https = clean_addr.to_lowercase().starts_with("https://");
     let is_explicit_http = clean_addr.to_lowercase().starts_with("http://");
-    let (host, port) = servers::parse_server_address(&clean_addr);
+    let parsed = servers::parse_server_address_with_slug(&clean_addr);
+    let (host, port, slug) = (parsed.host, parsed.port, parsed.slug);
     let url_host = servers::format_host(&host);
     let is_local = servers::is_loopback_host(&host);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_with_slug(&host, port, slug.as_deref());
     let mods_dir = game_dir.join("mods");
     let staging_dir = game_dir.join(".mod_staging");
     let _ = std::fs::create_dir_all(&mods_dir);
@@ -147,7 +147,7 @@ pub async fn get_server_instance_mods(
     };
 
     for use_https in schemes {
-        for base_url in candidate_base_urls(&url_host, port, use_https) {
+        for base_url in candidate_base_urls_with_slug(&url_host, port, slug.as_deref(), use_https) {
             let bom_attempt = tokio::time::timeout(
                 std::time::Duration::from_secs(2),
                 fetch_bom(&state.http, &base_url),
@@ -309,8 +309,7 @@ pub fn add_server_mod_file(
     address: String,
     source_path: String,
 ) -> Result<String, String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     let mut selection = PackSelection::load(&game_dir);
     let filename = ClientPackManager::add_local_mod(&game_dir, Path::new(&source_path), &mut selection)
         .map_err(|e| e.to_string())?;
@@ -325,8 +324,7 @@ pub async fn add_server_mod_bytes(
     filename: String,
     bytes: Vec<u8>,
 ) -> Result<String, String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     let mods_dir = game_dir.join("mods");
     tokio::fs::create_dir_all(&mods_dir)
         .await
@@ -353,8 +351,7 @@ pub fn set_server_mod_enabled(
     filename: String,
     enabled: bool,
 ) -> Result<(), String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     let mods_dir = game_dir.join("mods");
 
     let clean_base = filename.strip_suffix(".disabled").unwrap_or(&filename);
@@ -384,8 +381,7 @@ pub fn delete_server_mod(
     address: String,
     filename: String,
 ) -> Result<(), String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     let mods_dir = game_dir.join("mods");
 
     let clean_base = filename.strip_suffix(".disabled").unwrap_or(&filename);
@@ -414,8 +410,7 @@ pub async fn install_server_modrinth_mod(
     project_id: String,
     version_id: Option<String>,
 ) -> Result<String, String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     let mods_dir = game_dir.join("mods");
     tokio::fs::create_dir_all(&mods_dir)
         .await

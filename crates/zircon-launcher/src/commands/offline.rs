@@ -195,8 +195,7 @@ pub async fn open_instance_folder(
 
     let base = if instance_id.starts_with("server:") || instance_id.contains(':') {
         let raw = instance_id.strip_prefix("server:").unwrap_or(&instance_id);
-        let (host, port) = servers::parse_server_address(raw);
-        servers::instance_game_dir(&host, port)
+        servers::instance_game_dir_for_address(raw)
     } else if let Some(inst) = state.offline.load(&instance_id) {
         state.offline.instance_dir(&inst.id)
     } else {
@@ -360,8 +359,7 @@ pub async fn import_mrpack_from_url(
 pub(crate) fn resolve_instance_game_dir(state: &LauncherState, instance_id: &str) -> Result<PathBuf, String> {
     if instance_id.starts_with("server:") || instance_id.contains(':') {
         let raw = instance_id.strip_prefix("server:").unwrap_or(instance_id);
-        let (host, port) = servers::parse_server_address(raw);
-        Ok(servers::instance_game_dir(&host, port))
+        Ok(servers::instance_game_dir_for_address(raw))
     } else if let Some(inst) = state.offline.load(instance_id) {
         Ok(state.offline.instance_dir(&inst.id))
     } else {
@@ -413,8 +411,7 @@ pub async fn export_server_instance_to_zip(
     address: String,
     export_path: String,
 ) -> Result<(), String> {
-    let (host, port) = servers::parse_server_address(&address);
-    let game_dir = servers::instance_game_dir(&host, port);
+    let game_dir = servers::instance_game_dir_for_address(&address);
     if !game_dir.is_dir() {
         return Err("Server instance game directory does not exist".to_string());
     }

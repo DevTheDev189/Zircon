@@ -493,7 +493,7 @@ pub(crate) async fn run_online_flow(
     // If the server was asleep or waking when we started, ensure it has finished
     // booting before we send the final pre-join intent and launch the client.
     if wake_outcome.needs_wait {
-        wait_for_server_boot(app, &host, port, &state.launch_cancellation).await?;
+        wait_for_server_boot(app, &host, port, slug.as_deref(), &state.launch_cancellation).await?;
         state.launch_cancellation.guard_active()?;
     }
 

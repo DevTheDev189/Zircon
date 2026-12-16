@@ -540,6 +540,30 @@ pub async fn wakeup_server(
     ip: RealIp,
     Json(body): Json<WakeupRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    wakeup_server_with_target(state, ip, None, body).await
+}
+
+pub async fn wakeup_server_by_port(
+    State(state): State<AppState>,
+    axum::extract::Path(port_or_id): axum::extract::Path<String>,
+    ip: RealIp,
+    Json(body): Json<WakeupRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let target = resolve_instance_for_ref(&state, &port_or_id);
+    if target.is_none() {
+        return Err(ApiError::NotFound(format!(
+            "No server instance found for '{port_or_id}'."
+        )));
+    }
+    wakeup_server_with_target(state, ip, target, body).await
+}
+
+async fn wakeup_server_with_target(
+    state: AppState,
+    ip: RealIp,
+    target_override: Option<InstanceConfig>,
+    body: WakeupRequest,
+) -> Result<Json<serde_json::Value>, ApiError> {
     // Rate limit wakeup requests identically to join intents.
     if let Err(retry_after) = state.join_intent_limiter.check(&ip.0.to_string()) {
         return Err(ApiError::TooManyRequests(format!(
@@ -548,12 +572,14 @@ pub async fn wakeup_server(
     }
 
     let public_port = state.config.get_config().public_port;
-    let Some(cfg) = resolve_wake_target(
-        &state.instances,
-        public_port,
-        body.hostname.as_deref(),
-        body.port,
-    ) else {
+    let Some(cfg) = target_override.or_else(|| {
+        resolve_wake_target(
+            &state.instances,
+            public_port,
+            body.hostname.as_deref(),
+            body.port,
+        )
+    }) else {
         return Err(ApiError::NotFound(
             "No server instance available to wake — start it from the admin panel.".to_string(),
         ));

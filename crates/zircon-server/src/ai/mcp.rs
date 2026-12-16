@@ -352,6 +352,20 @@ impl ZirconMcpTools {
                     }
                 }),
             },
+            McpToolDefinition {
+                name: "update_instance_versions".into(),
+                description: "Updates an instance's Minecraft version, mod loader (fabric/neoforge/forge/quilt/vanilla), or mod loader version (e.g. upgrading Fabric Loader to 0.19.5+), clearing stale server JARs so the next boot installs the new version.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "minecraft_version", "mod_loader"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "minecraft_version": { "type": "string" },
+                        "mod_loader": { "type": "string", "enum": ["fabric", "neoforge", "forge", "quilt", "vanilla"] },
+                        "loader_version": { "type": "string" }
+                    }
+                }),
+            },
         ]
     }
 
@@ -379,6 +393,7 @@ impl ZirconMcpTools {
             "list_players" => self.tool_list_players(&call.arguments),
             "manage_whitelist" => self.tool_manage_whitelist(&call.arguments).await,
             "manage_ops" => self.tool_manage_ops(&call.arguments).await,
+            "update_instance_versions" => self.tool_update_instance_versions(&call.arguments).await,
             other => McpToolResult::err(format!("Unknown MCP tool: {other}")),
         }
     }
@@ -560,7 +575,11 @@ impl ZirconMcpTools {
         let enabled_name = base_stem.to_string();
         let disabled_name = format!("{base_stem}.disabled");
 
-        let candidate_dirs = [root.join("mods"), root.join("server").join("mods")];
+        let candidate_dirs = [root.join("server").join("mods"), root.join("mods")];
+        let mut renamed_any = false;
+        let mut matched_any = false;
+        let mut final_name = if enabled { enabled_name.clone() } else { disabled_name.clone() };
+
         for dir in candidate_dirs {
             let enabled_path = dir.join(&enabled_name);
             let disabled_path = dir.join(&disabled_name);
@@ -570,38 +589,74 @@ impl ZirconMcpTools {
                     return McpToolResult::err(format!("Failed to enable mod: {e}"));
                 }
                 append_rollback_entry(&root, "enable_mod", &disabled_path, &enabled_path);
-                return McpToolResult::ok(json!({
-                    "fileName": enabled_name,
-                    "enabled": true,
-                }));
-            }
-            if !enabled && enabled_path.exists() {
+                renamed_any = true;
+                matched_any = true;
+                final_name = enabled_name.clone();
+            } else if !enabled && enabled_path.exists() {
                 if let Err(e) = fs::rename(&enabled_path, &disabled_path) {
                     return McpToolResult::err(format!("Failed to disable mod: {e}"));
                 }
                 append_rollback_entry(&root, "disable_mod", &enabled_path, &disabled_path);
-                return McpToolResult::ok(json!({
-                    "fileName": disabled_name,
-                    "enabled": false,
-                }));
-            }
-            if enabled && enabled_path.exists() {
-                return McpToolResult::ok(json!({
-                    "fileName": enabled_name,
-                    "enabled": true,
-                    "unchanged": true,
-                }));
-            }
-            if !enabled && disabled_path.exists() {
-                return McpToolResult::ok(json!({
-                    "fileName": disabled_name,
-                    "enabled": false,
-                    "unchanged": true,
-                }));
+                renamed_any = true;
+                matched_any = true;
+                final_name = disabled_name.clone();
+            } else if (enabled && enabled_path.exists()) || (!enabled && disabled_path.exists()) {
+                matched_any = true;
             }
         }
 
+        if renamed_any {
+            return McpToolResult::ok(json!({
+                "fileName": final_name,
+                "enabled": enabled,
+            }));
+        }
+        if matched_any {
+            return McpToolResult::ok(json!({
+                "fileName": final_name,
+                "enabled": enabled,
+                "unchanged": true,
+            }));
+        }
+
         McpToolResult::err(format!("Mod file '{file_name}' not found in instance"))
+    }
+
+    async fn tool_update_instance_versions(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(mc_version) = args.get("minecraft_version").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: minecraft_version");
+        };
+        let Some(mod_loader) = args.get("mod_loader").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: mod_loader");
+        };
+        let loader_version = args.get("loader_version").and_then(|v| v.as_str());
+
+        match self
+            .instances
+            .update_instance_versions(
+                instance_id,
+                Some(mc_version),
+                Some(mod_loader),
+                loader_version,
+                None,
+            )
+            .await
+        {
+            Ok(summary) => McpToolResult::ok(json!({
+                "updated": true,
+                "instanceId": instance_id,
+                "minecraftVersion": mc_version,
+                "modLoader": mod_loader,
+                "loaderVersion": loader_version,
+                "updatedModsCount": summary.updated_count,
+                "incompatibleModsCount": summary.incompatible_count,
+                "incompatibleMods": summary.incompatible_mods,
+            })),
+            Err(e) => McpToolResult::err(format!("Failed to update instance versions: {e}")),
+        }
     }
 
     fn tool_patch_config_file(&self, args: &Value) -> McpToolResult {

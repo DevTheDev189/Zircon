@@ -218,6 +218,30 @@ pub async fn register_join_intent(
     ip: RealIp,
     Json(body): Json<JoinIntentRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    register_join_intent_with_target(state, ip, None, body).await
+}
+
+pub async fn register_join_intent_by_port(
+    State(state): State<AppState>,
+    axum::extract::Path(port_or_id): axum::extract::Path<String>,
+    ip: RealIp,
+    Json(body): Json<JoinIntentRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let target = crate::web::config_routes::resolve_instance_for_ref(&state, &port_or_id);
+    if target.is_none() {
+        return Err(ApiError::NotFound(format!(
+            "No server instance found for '{port_or_id}'."
+        )));
+    }
+    register_join_intent_with_target(state, ip, target, body).await
+}
+
+async fn register_join_intent_with_target(
+    state: AppState,
+    ip: RealIp,
+    target_override: Option<zircon_core::model::InstanceConfig>,
+    body: JoinIntentRequest,
+) -> Result<Json<serde_json::Value>, ApiError> {
     if let Err(retry_after) = state.join_intent_limiter.check(&ip.0.to_string()) {
         return Err(ApiError::TooManyRequests(format!(
             "Too many join-intent registrations from this address. Retry in {retry_after}s."
@@ -241,12 +265,14 @@ pub async fn register_join_intent(
     // start it as a safety net — the launcher's wakeup may have raced an idle
     // shutdown or a status ping.
     let public_port = state.config.get_config().public_port;
-    if let Some(cfg) = resolve_wake_target(
-        &state.instances,
-        public_port,
-        body.hostname.as_deref(),
-        body.port,
-    ) {
+    if let Some(cfg) = target_override.or_else(|| {
+        resolve_wake_target(
+            &state.instances,
+            public_port,
+            body.hostname.as_deref(),
+            body.port,
+        )
+    }) {
         if state.instances.is_running(&cfg.id) {
             state.instances.register_join_intent(&cfg.id);
         } else if state.instances.wakeable(&cfg.id) {

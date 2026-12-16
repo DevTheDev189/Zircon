@@ -282,8 +282,7 @@ pub async fn install_modrinth_pack_inner(
         if address.is_empty() {
             return Err("Instance not found".to_string());
         }
-        let (host, port) = servers::parse_server_address(address);
-        let g_dir = servers::instance_game_dir(&host, port);
+        let g_dir = servers::instance_game_dir_for_address(address);
         let (mc, ld) = resolve_mc_and_loader(state, instance_id);
         (g_dir, mc, ld)
     };
@@ -528,8 +527,7 @@ pub async fn check_mod_dependencies(
         state.offline.mods_dir(&offline_inst)
     } else {
         let address = instance_id.strip_prefix("server:").unwrap_or(&instance_id);
-        let (h, p) = servers::parse_server_address(address);
-        servers::instance_game_dir(&h, p).join("mods")
+        servers::instance_game_dir_for_address(address).join("mods")
     };
 
     let mut installed_filenames = Vec::new();
@@ -691,8 +689,7 @@ pub async fn check_instance_mod_updates(
         state.offline.mods_dir(&offline_inst)
     } else {
         let address = instance_id.strip_prefix("server:").unwrap_or(&instance_id);
-        let (h, p) = servers::parse_server_address(address);
-        servers::instance_game_dir(&h, p).join("mods")
+        servers::instance_game_dir_for_address(address).join("mods")
     };
 
     if !mods_dir.is_dir() {
@@ -801,8 +798,7 @@ pub async fn update_instance_mods(
         (dir, m)
     } else {
         let address = instance_id.strip_prefix("server:").unwrap_or(&instance_id);
-        let (h, p) = servers::parse_server_address(address);
-        let dir = servers::instance_game_dir(&h, p);
+        let dir = servers::instance_game_dir_for_address(address);
         let m = dir.join("mods");
         (dir, m)
     };
@@ -919,8 +915,7 @@ pub async fn rollback_mod_update(
         (dir, m)
     } else {
         let address = instance_id.strip_prefix("server:").unwrap_or(&instance_id);
-        let (h, p) = servers::parse_server_address(address);
-        let dir = servers::instance_game_dir(&h, p);
+        let dir = servers::instance_game_dir_for_address(address);
         let m = dir.join("mods");
         (dir, m)
     };

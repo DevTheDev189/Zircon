@@ -175,8 +175,7 @@ pub fn get_last_instance_log(
 
     let saved_servers = servers::load_servers();
     for server in saved_servers {
-        let (host, port) = servers::parse_server_address(&server.address);
-        let game_dir = servers::instance_game_dir(&host, port);
+        let game_dir = servers::instance_game_dir_for_address(&server.address);
         candidates.push(InstanceCandidate {
             name: if server.name.is_empty() {
                 server.address.clone()

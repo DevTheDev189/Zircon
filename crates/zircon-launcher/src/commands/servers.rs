@@ -674,6 +674,7 @@ pub(crate) async fn wait_for_server_boot(
     target_app: &AppHandle,
     server_host: &str,
     server_port: u16,
+    slug: Option<&str>,
     cancel_guard: &LaunchCancellationHandle,
 ) -> Result<(), LauncherError> /* wait until online */ {
     const BOOT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -684,7 +685,10 @@ pub(crate) async fn wait_for_server_boot(
     let mut check_count = 0u32;
     loop {
         cancel_guard.guard_active()?;
-        if crate::status::ping_status(server_host, server_port).await.is_ok() {
+        if crate::status::ping_status_with_slug(server_host, server_port, slug)
+            .await
+            .is_ok()
+        {
             return Ok(());
         }
         if check_count == 0 {
@@ -729,11 +733,10 @@ pub async fn delete_saved_server(
         }
     }
 
-    let (host, port) = servers::parse_server_address(&address);
     if !servers::remove_server(&address) {
         return Err("Server not found in your list".to_string());
     }
-    servers::delete_instance_dir(&servers::instance_game_dir(&host, port));
+    servers::delete_instance_dir(&servers::instance_game_dir_for_address(&address));
     Ok(())
 }
 

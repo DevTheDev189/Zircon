@@ -50,7 +50,8 @@ impl SavedServer {
     /// [`with_https`](Self::with_https) to override.
     pub fn new(name: impl Into<String>, address: impl Into<String>, last_played: i64) -> Self {
         let raw_addr = address.into();
-        let (host, port) = parse_server_address(&raw_addr);
+        let parsed = parse_server_address_with_slug(&raw_addr);
+        let (host, port, slug) = (parsed.host, parsed.port, parsed.slug);
         let is_explicit_http = raw_addr.trim().to_lowercase().starts_with("http://");
         let is_explicit_https = raw_addr.trim().to_lowercase().starts_with("https://");
         let is_local = is_loopback_host(&host);
@@ -61,10 +62,14 @@ impl SavedServer {
         } else {
             !is_local
         };
-        let clean_addr = if port == 25565 {
+        let host_port = if port == 25565 {
             host.clone()
         } else {
             format!("{host}:{port}")
+        };
+        let clean_addr = match slug.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => format!("{host_port}/{s}"),
+            None => host_port,
         };
         Self {
             name: name.into(),
@@ -365,6 +370,13 @@ pub fn format_host(host: &str) -> String {
 /// become `_`).
 pub fn instance_game_dir(host: &str, port: u16) -> PathBuf {
     instance_game_dir_with_slug(host, port, None)
+}
+
+/// Resolves the per-server game directory directly from a raw address string,
+/// preserving any `/<slug>` segment.
+pub fn instance_game_dir_for_address(address: &str) -> PathBuf {
+    let parsed = parse_server_address_with_slug(address);
+    instance_game_dir_with_slug(&parsed.host, parsed.port, parsed.slug.as_deref())
 }
 
 /// Per-server game directory that isolates path-routed instances (`{safeHost}_{slug}`).
@@ -717,5 +729,12 @@ mod tests {
 
         // Missing dir is a no-op.
         delete_instance_dir(&game);
+    }
+
+    #[test]
+    fn saved_server_preserves_slug() {
+        let s = SavedServer::new("Backrooms", "https://mc.winslow.plus/backrooms", 100);
+        assert_eq!("mc.winslow.plus/backrooms", s.address);
+        assert!(s.use_https);
     }
 }
