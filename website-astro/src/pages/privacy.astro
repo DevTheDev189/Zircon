@@ -1,0 +1,67 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadLocaleDict } from '../lib/i18n';
+
+const dict = loadLocaleDict('en');
+---
+
+<BaseLayout
+  locale="en"
+  activePage="docs"
+  dict={dict}
+  title="Privacy Policy — Zircon"
+  description="How Zircon handles optional anonymous telemetry, local scrubbing, 90-day retention, and your privacy rights."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container max-w-3xl">
+      <div class="z-card rounded-2xl p-6 sm:p-10 space-y-6 text-slate-300 text-sm leading-relaxed">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">Privacy Policy</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Zircon Privacy Commitment</h1>
+          <p class="text-xs text-slate-400 mt-1">Last updated: December 2026</p>
+        </div>
+
+        <p>
+          Zircon is open-source software built with privacy and security first. Optional telemetry is
+          <strong>off until you explicitly choose to share it</strong>, and you can inspect or delete your data at any time.
+        </p>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">1. What We Collect (Only If You Opt In)</h2>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><strong>Anonymous Install ID</strong>: A random UUID stored locally in <code>~/.mcmanager/telemetry_id</code>.</li>
+            <li><strong>Basic Environment</strong>: Zircon launcher version, operating system, and CPU architecture.</li>
+            <li><strong>Scrubbed Crash Reports</strong>: Minecraft version, mod loader, error signature, and sanitized crash logs.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">2. What We Never Collect or Store</h2>
+          <p>
+            We never collect Minecraft usernames, Microsoft account tokens, email addresses, or personal files.
+            Before any crash report leaves your device, Zircon’s local scrubber strips OS usernames
+            (<code>C:\Users\&lt;name&gt;</code>, <code>/home/&lt;name&gt;</code>), RCON passwords, API keys, Bearer/JWT tokens, and public IPv4 addresses.
+            Our telemetry backend does not log or store IP addresses in D1 or R2 (Cloudflare processes network IPs transiently at the edge for routing and DDoS protection).
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">3. Infrastructure &amp; 90-Day Auto-Deletion</h2>
+          <p>
+            Telemetry is processed by <strong>Cloudflare, Inc.</strong> (Workers, D1, and R2) at <code>telemetry.zirconmc.net</code>.
+            Crash reports and R2 dumps are <strong>automatically deleted after 90 days</strong>, and inactive install records are pruned after 365 days.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">4. Your Control (Opt-Out &amp; Instant Deletion)</h2>
+          <p>
+            You can disable telemetry, view the exact sample payload, or click <strong>Reset &amp; Delete My Data</strong>
+            at any time in <strong>Settings &rarr; Anonymous Telemetry</strong> to immediately delete all remote records associated with your Install ID.
+            For additional privacy inquiries, contact <code>privacy@zirconmc.net</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

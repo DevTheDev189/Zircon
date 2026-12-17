@@ -30,6 +30,7 @@ pub mod export;
 pub mod coop;
 pub mod skin_ai;
 pub mod snapshots;
+pub mod telemetry;
 pub mod migration;
 pub mod split_screen;
 pub mod mission_control;
@@ -151,6 +152,7 @@ pub fn run() {
             use tauri::Manager;
             let state = app.state::<commands::LauncherState>();
             state.telemetry.start(app.handle().clone());
+            crate::telemetry::spawn_heartbeat_loop();
             // Asynchronously audit installed JDKs on boot for available security patches
             tauri::async_runtime::spawn(async move {
                 crate::launch::java::check_and_mark_all_cached_jdk_updates().await;
@@ -340,6 +342,9 @@ pub fn run() {
             commands::zirky_list_sessions,
             commands::zirky_save_session,
             commands::zirky_delete_session,
+            commands::trigger_telemetry_heartbeat,
+            commands::get_telemetry_sample_payload,
+            commands::delete_telemetry_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Zircon launcher");

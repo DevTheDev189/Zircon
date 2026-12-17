@@ -270,6 +270,19 @@ pub async fn check_game_crash(
             Some(&state.modrinth),
         )
         .await;
+        if a.is_crash {
+            let mc = mc_ver.unwrap_or_else(|| "unknown".to_string());
+            let ld = loader.unwrap_or_else(|| "unknown".to_string());
+            let sig = a.title.clone();
+            let report = if a.sanitized_log.is_empty() {
+                a.technical_details.clone()
+            } else {
+                a.sanitized_log.clone()
+            };
+            tauri::async_runtime::spawn(async move {
+                crate::telemetry::report_crash_if_enabled(&mc, &ld, &sig, &report).await;
+            });
+        }
     }
     Ok(analysis)
 }
@@ -382,4 +395,24 @@ pub async fn execute_crash_remediation(
         }
     }
 }
+
+/// Triggers an immediate anonymous telemetry heartbeat if enabled and consented.
+#[tauri::command]
+pub async fn trigger_telemetry_heartbeat() -> Result<(), String> {
+    crate::telemetry::send_heartbeat_if_enabled().await;
+    Ok(())
+}
+
+/// Returns a sample JSON string of the exact heartbeat payload sent.
+#[tauri::command]
+pub fn get_telemetry_sample_payload() -> String {
+    crate::telemetry::sample_heartbeat_json()
+}
+
+/// Deletes all remote telemetry & crash records for this install ID and removes the local ID.
+#[tauri::command]
+pub async fn delete_telemetry_data() -> Result<(), String> {
+    crate::telemetry::delete_telemetry_data().await
+}
+
 

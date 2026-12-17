@@ -373,6 +373,7 @@ onUnmounted(() => {
   height: 38rem;
   border-radius: 9999px;
   background-color: var(--color-accent);
+  opacity: 0.15;
   filter: blur(85px);
   pointer-events: none;
   z-index: 0;
@@ -383,6 +384,14 @@ onUnmounted(() => {
 /* Pause animations when window is unfocused or game is running */
 .reduce-motion * {
   animation-play-state: paused !important;
+}
+
+:global(html.reduce-motion) .z-ambient-glow-satellite,
+:global(html.reduce-motion) .z-wave-svg,
+:global(html.reduce-motion) .z-wave-orb,
+:global(html.reduce-motion) .z-float-shape,
+:global(html.reduce-motion) .z-wallpaper-kenburns {
+  animation: none !important;
 }
 
 /* DexPad Fluid SVG Waves & Floating Shapes */

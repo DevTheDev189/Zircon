@@ -275,6 +275,7 @@ pub async fn zirky_chat(
     state: State<'_, LauncherState>,
     messages: Vec<ZirkyChatMessage>,
     context: ZirkyChatContext,
+    approved_calls: Option<Vec<crate::ai::chat::ZirkyApprovedCall>>,
 ) -> Result<ZirkyChatResponse, String> {
     let cfg = resolve_effective_ai_config(&state, None, None).await;
     let settings_mutex = &state.settings;
@@ -699,7 +700,8 @@ pub async fn zirky_chat(
         })
     });
 
-    run_zirky_chat(&cfg, &messages, &context, exec_local).await
+    let approved = approved_calls.unwrap_or_default();
+    run_zirky_chat(&cfg, &messages, &context, &approved, exec_local).await
 }
 
 fn safe_resolve_offline_path(instance_dir: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, String> {

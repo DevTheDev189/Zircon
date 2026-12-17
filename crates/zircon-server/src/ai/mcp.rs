@@ -4,6 +4,7 @@
 //! `.bak` backups and rollback journals) over `/api/mcp` for both the local
 //! Zirky AI orchestrator and external MCP-compatible agents.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -12,10 +13,13 @@ use std::time::{Duration, Instant};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
 use zircon_core::api::modrinth::ModrinthApiClient;
 use zircon_core::api::fetch_modrinth_rich_details;
+use zircon_core::model::{BillOfMaterials, ModSide};
 
 use crate::instance::ServerInstanceManager;
+use crate::services::bom::BomService;
 use crate::services::mods::ModManagementService;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -366,6 +370,144 @@ impl ZirconMcpTools {
                     }
                 }),
             },
+            McpToolDefinition {
+                name: "present_options".into(),
+                description: "Presents up to 4 clickable choice buttons to the user in the Zirky UI when you need them to pick between distinct next steps or fixes.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["question", "options"],
+                    "properties": {
+                        "question": { "type": "string", "description": "Short prompt shown above the option buttons." },
+                        "options": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 4,
+                            "items": {
+                                "type": "object",
+                                "required": ["label", "value"],
+                                "properties": {
+                                    "label": { "type": "string", "description": "Button text shown to the user." },
+                                    "value": { "type": "string", "description": "Message sent when the user clicks this button." }
+                                }
+                            }
+                        }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "diagnose_instance".into(),
+                description: "One-shot diagnostic bundle for an instance: returns instance config (MC version, loader, running/ready state), parsed crash/latest.log summary, and disk-reconciled mod list enriched with BOM metadata (projectId, version, side).".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id"],
+                    "properties": {
+                        "instance_id": { "type": "string" }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "resolve_mod_updates".into(),
+                description: "Hashes installed .jar/.jar.disabled files (SHA-1) and queries Modrinth in a single batch call to find exact compatible updates for the target Minecraft version and loader (defaults to the instance's configured version and loader).".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "target_mc_version": { "type": "string" },
+                        "target_loader": { "type": "string", "enum": ["fabric", "neoforge", "forge", "quilt"] }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "install_mod".into(),
+                description: "Installs a Modrinth mod into an instance (automatically replacing any older JAR for the same projectId and updating bom.json). Requires user approval.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "project_id"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "project_id": { "type": "string", "description": "Modrinth project ID or slug." },
+                        "version_id": { "type": "string", "description": "Optional specific Modrinth version ID; defaults to latest compatible with the instance." },
+                        "side": { "type": "string", "enum": ["both", "client", "server"], "description": "Optional Zircon BOM runtime side." }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "remove_mod".into(),
+                description: "Backs up and removes one or more mod JARs from an instance and cleans their entries from bom.json. Requires user approval.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "filenames"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "filenames": { "type": "array", "items": { "type": "string" } }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "update_mods_batch".into(),
+                description: "Backs up old JARs and applies a batch of Modrinth mod updates/installs in one approved operation, cleaning up old filenames to avoid duplicate-mod errors. Requires user approval.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "updates"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "target_mc_version": { "type": "string" },
+                        "target_loader": { "type": "string" },
+                        "updates": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["project_id"],
+                                "properties": {
+                                    "project_id": { "type": "string" },
+                                    "version_id": { "type": "string" },
+                                    "old_filename": { "type": "string", "description": "Optional existing filename on disk to back up and remove if it differs from the new JAR." },
+                                    "side": { "type": "string", "enum": ["both", "client", "server"] }
+                                }
+                            }
+                        }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "set_mod_side".into(),
+                description: "Updates a mod's Zircon BOM runtime side (both, client, or server). Marking client-only mods as 'client' keeps them in the client BoM without loading them on the server.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "filename", "side"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "filename": { "type": "string" },
+                        "side": { "type": "string", "enum": ["both", "client", "server"] }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "write_instance_file".into(),
+                description: "Creates or overwrites a text/config/script file inside the instance workdir (writes a .bak backup if overwriting and logs to rollback journal; blocks path traversal and binary/JAR files). Requires user approval.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "relative_path", "content"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "relative_path": { "type": "string" },
+                        "content": { "type": "string" }
+                    }
+                }),
+            },
+            McpToolDefinition {
+                name: "delete_instance_file".into(),
+                description: "Backs up and deletes a file inside the instance workdir (blocks path traversal and internal Zircon metadata files). Requires user approval.".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "required": ["instance_id", "relative_path"],
+                    "properties": {
+                        "instance_id": { "type": "string" },
+                        "relative_path": { "type": "string" }
+                    }
+                }),
+            },
         ]
     }
 
@@ -394,8 +536,37 @@ impl ZirconMcpTools {
             "manage_whitelist" => self.tool_manage_whitelist(&call.arguments).await,
             "manage_ops" => self.tool_manage_ops(&call.arguments).await,
             "update_instance_versions" => self.tool_update_instance_versions(&call.arguments).await,
+            "present_options" => McpToolResult::ok(call.arguments),
+            "diagnose_instance" => self.tool_diagnose_instance(&call.arguments),
+            "resolve_mod_updates" => self.tool_resolve_mod_updates(&call.arguments).await,
+            "install_mod" => self.tool_install_mod(&call.arguments).await,
+            "remove_mod" => self.tool_remove_mod(&call.arguments),
+            "update_mods_batch" => self.tool_update_mods_batch(&call.arguments).await,
+            "set_mod_side" => self.tool_set_mod_side(&call.arguments),
+            "write_instance_file" => self.tool_write_instance_file(&call.arguments),
+            "delete_instance_file" => self.tool_delete_instance_file(&call.arguments),
             other => McpToolResult::err(format!("Unknown MCP tool: {other}")),
         }
+    }
+
+    /// Returns true for high-impact / destructive MCP tools that require explicit
+    /// user approval in the UI before the backend executes them.
+    pub fn tool_requires_approval(name: &str) -> bool {
+        matches!(
+            name,
+            "stop_server"
+                | "update_instance_versions"
+                | "send_console_command"
+                | "manage_ops"
+                | "manage_whitelist"
+                | "update_server_properties"
+                | "rollback_last_change"
+                | "install_mod"
+                | "remove_mod"
+                | "update_mods_batch"
+                | "write_instance_file"
+                | "delete_instance_file"
+        )
     }
 
     fn resolve_instance_root(&self, instance_id: &str) -> Result<PathBuf, String> {
@@ -469,6 +640,27 @@ impl ZirconMcpTools {
         }))
     }
 
+    fn mods_service_for(&self, instance_id: &str) -> Result<ModManagementService, String> {
+        let cfg = self
+            .instances
+            .get_instance(instance_id)
+            .map_err(|e| format!("Instance '{instance_id}' not found: {e}"))?;
+        let instance_dir = self.instances.get_instance_dir(instance_id);
+        let bom = Arc::new(BomService::new(
+            instance_dir.join("bom.json"),
+            Some(BillOfMaterials::new(
+                cfg.minecraft_version.clone(),
+                cfg.mod_loader.clone(),
+                Some(cfg.name.clone()),
+            )),
+        ));
+        Ok(ModManagementService::new(
+            bom,
+            instance_dir.join("mods"),
+            &self.curseforge_api_key,
+        ))
+    }
+
     fn tool_list_instance_mods(&self, args: &Value) -> McpToolResult {
         let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
             return McpToolResult::err("Missing required argument: instance_id");
@@ -478,8 +670,19 @@ impl ZirconMcpTools {
             Err(e) => return McpToolResult::err(e),
         };
 
+        let bom_map: HashMap<String, zircon_core::model::ModEntry> = self
+            .mods_service_for(instance_id)
+            .map(|svc| {
+                svc.list_mods()
+                    .into_iter()
+                    .map(|m| (m.filename.clone(), m))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut seen = HashSet::new();
         let mut mods = Vec::new();
-        for dir in [root.join("mods"), root.join("server").join("mods")] {
+        for (label, dir) in [("mods", root.join("mods")), ("server/mods", root.join("server").join("mods"))] {
             if let Ok(entries) = fs::read_dir(&dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();
@@ -487,19 +690,32 @@ impl ZirconMcpTools {
                         continue;
                     }
                     let name = entry.file_name().to_string_lossy().to_string();
-                    let enabled = if name.ends_with(".jar") {
-                        true
-                    } else if name.ends_with(".jar.disabled") {
-                        false
+                    let (enabled, base_name) = if name.ends_with(".jar") {
+                        (true, name.clone())
+                    } else if let Some(stripped) = name.strip_suffix(".disabled") {
+                        if stripped.ends_with(".jar") {
+                            (false, stripped.to_string())
+                        } else {
+                            continue;
+                        }
                     } else {
                         continue;
                     };
+                    if !seen.insert(base_name.clone()) {
+                        continue;
+                    }
                     let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let bom = bom_map.get(&base_name);
                     mods.push(json!({
                         "fileName": name,
+                        "baseFileName": base_name,
                         "enabled": enabled,
                         "sizeBytes": size_bytes,
-                        "directory": dir.file_name().unwrap_or_default().to_string_lossy(),
+                        "directory": label,
+                        "side": bom.map(|b| format!("{:?}", b.side).to_lowercase()),
+                        "origin": bom.and_then(|b| b.origin.clone()),
+                        "projectId": bom.and_then(|b| b.id.clone()),
+                        "version": bom.and_then(|b| b.version.clone()),
                     }));
                 }
             }
@@ -1254,6 +1470,514 @@ impl ZirconMcpTools {
         let _ = fs::write(&path, serde_json::to_string_pretty(&list).unwrap_or_default());
         McpToolResult::ok(json!({ "action": action, "username": username, "count": list.len() }))
     }
+
+    fn tool_diagnose_instance(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let cfg = match self.instances.get_instance(instance_id) {
+            Ok(c) => c,
+            Err(e) => return McpToolResult::err(format!("Instance '{instance_id}' not found: {e}")),
+        };
+        let crash = self.tool_get_crash_summary(args);
+        let mods = self.tool_list_instance_mods(args);
+        McpToolResult::ok(json!({
+            "instance": {
+                "id": cfg.id,
+                "name": cfg.name,
+                "minecraftVersion": cfg.minecraft_version,
+                "modLoader": cfg.loader_type(),
+                "loaderVersion": cfg.loader_version(),
+                "running": self.instances.is_running(instance_id),
+                "ready": self.instances.is_server_ready(instance_id),
+            },
+            "crashSummary": crash.content,
+            "mods": mods.content,
+        }))
+    }
+
+    async fn tool_resolve_mod_updates(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let cfg = match self.instances.get_instance(instance_id) {
+            Ok(c) => c,
+            Err(e) => return McpToolResult::err(format!("Instance '{instance_id}' not found: {e}")),
+        };
+        let target_mc = args
+            .get("target_mc_version")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&cfg.minecraft_version)
+            .to_string();
+        let target_loader = args
+            .get("target_loader")
+            .and_then(|v| v.as_str())
+            .unwrap_or(cfg.loader_type())
+            .to_lowercase();
+
+        let root = match self.resolve_instance_root(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+
+        let mut hash_to_file: HashMap<String, String> = HashMap::new();
+        let mut hashes: Vec<String> = Vec::new();
+        let mut seen_names: HashSet<String> = HashSet::new();
+
+        for dir in [root.join("mods"), root.join("server").join("mods")] {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if !name.ends_with(".jar") && !name.ends_with(".jar.disabled") {
+                        continue;
+                    }
+                    if !seen_names.insert(name.clone()) {
+                        continue;
+                    }
+                    if let Ok(bytes) = fs::read(&path) {
+                        let mut hasher = Sha1::new();
+                        hasher.update(&bytes);
+                        let digest = hex::encode(hasher.finalize());
+                        hash_to_file.insert(digest.clone(), name);
+                        hashes.push(digest);
+                    }
+                }
+            }
+        }
+
+        if hashes.is_empty() {
+            return McpToolResult::ok(json!({
+                "instanceId": instance_id,
+                "targetMcVersion": target_mc,
+                "targetLoader": target_loader,
+                "updatesAvailable": [],
+                "upToDate": [],
+                "unmatched": [],
+            }));
+        }
+
+        let client = ModrinthApiClient::new();
+        let resolved = match client
+            .get_latest_version_files(&hashes, &[target_loader.clone()], &[target_mc.clone()])
+            .await
+        {
+            Ok(map) => map,
+            Err(e) => return McpToolResult::err(format!("Modrinth batch lookup failed: {e}")),
+        };
+
+        let mut updates_available = Vec::new();
+        let mut up_to_date = Vec::new();
+        let mut unmatched = Vec::new();
+
+        for (hash, file_name) in &hash_to_file {
+            if let Some(ver) = resolved.get(hash) {
+                let primary = ver.primary_file();
+                let target_sha1 = primary.and_then(|f| f.sha1()).unwrap_or("");
+                if target_sha1.eq_ignore_ascii_case(hash) {
+                    up_to_date.push(file_name.clone());
+                } else {
+                    updates_available.push(json!({
+                        "oldFilename": file_name,
+                        "projectId": ver.project_id,
+                        "targetVersionId": ver.id,
+                        "targetVersionNumber": ver.version_number,
+                        "targetFileName": primary.map(|f| f.filename.as_str()).unwrap_or(""),
+                        "gameVersions": ver.game_versions,
+                        "loaders": ver.loaders,
+                    }));
+                }
+            } else {
+                unmatched.push(json!({
+                    "fileName": file_name,
+                    "reason": "No matching Modrinth version for target MC/loader or non-Modrinth JAR",
+                }));
+            }
+        }
+
+        updates_available.sort_by(|a, b| a["oldFilename"].as_str().cmp(&b["oldFilename"].as_str()));
+        up_to_date.sort();
+        unmatched.sort_by(|a, b| a["fileName"].as_str().cmp(&b["fileName"].as_str()));
+
+        McpToolResult::ok(json!({
+            "instanceId": instance_id,
+            "targetMcVersion": target_mc,
+            "targetLoader": target_loader,
+            "updatesAvailable": updates_available,
+            "upToDate": up_to_date,
+            "unmatched": unmatched,
+        }))
+    }
+
+    async fn tool_install_mod(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(project_id) = args.get("project_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: project_id");
+        };
+        let version_id = args.get("version_id").and_then(|v| v.as_str());
+        let side_str = args.get("side").and_then(|v| v.as_str());
+
+        let cfg = match self.instances.get_instance(instance_id) {
+            Ok(c) => c,
+            Err(e) => return McpToolResult::err(format!("Instance '{instance_id}' not found: {e}")),
+        };
+        let svc = match self.mods_service_for(instance_id) {
+            Ok(s) => s,
+            Err(e) => return McpToolResult::err(e),
+        };
+
+        let mut entry = match svc
+            .install_modrinth_version(
+                project_id,
+                version_id,
+                Some(&cfg.minecraft_version),
+                Some(cfg.loader_type()),
+            )
+            .await
+        {
+            Ok(e) => e,
+            Err(e) => return McpToolResult::err(format!("Failed installing mod '{project_id}': {e}")),
+        };
+
+        if let Some(side_val) = side_str.and_then(parse_mod_side) {
+            if let Ok(updated) = svc.set_mod_side(&entry.filename, side_val) {
+                entry = updated;
+            }
+        }
+
+        McpToolResult::ok(json!({
+            "installed": true,
+            "filename": entry.filename,
+            "projectId": entry.id,
+            "version": entry.version,
+            "side": format!("{:?}", entry.side).to_lowercase(),
+        }))
+    }
+
+    fn tool_remove_mod(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(filenames_val) = args.get("filenames").and_then(|v| v.as_array()) else {
+            return McpToolResult::err("Missing required argument: filenames");
+        };
+        let filenames: Vec<String> = filenames_val
+            .iter()
+            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+            .collect();
+        if filenames.is_empty() {
+            return McpToolResult::err("filenames must not be empty");
+        }
+        for name in &filenames {
+            if !is_safe_single_filename(name) {
+                return McpToolResult::err(format!("Unsafe mod filename: {name}"));
+            }
+        }
+
+        let root = match self.resolve_instance_root(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let mut backed_up = Vec::new();
+        for dir in [root.join("mods"), root.join("server").join("mods")] {
+            for name in &filenames {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    if let Some(bak) = backup_to_zircon_dir(&root, &candidate) {
+                        backed_up.push(bak.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+
+        let svc = match self.mods_service_for(instance_id) {
+            Ok(s) => s,
+            Err(e) => return McpToolResult::err(e),
+        };
+        match svc.remove_mods(&filenames) {
+            Ok(purged) => {
+                // Also ensure server/mods doesn't retain stale copies
+                let server_mods = root.join("server").join("mods");
+                for name in &filenames {
+                    let _ = fs::remove_file(server_mods.join(name));
+                }
+                McpToolResult::ok(json!({
+                    "removed": purged,
+                    "backedUpCount": backed_up.len(),
+                }))
+            }
+            Err(e) => McpToolResult::err(format!("Failed removing mods: {e}")),
+        }
+    }
+
+    async fn tool_update_mods_batch(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(updates) = args.get("updates").and_then(|v| v.as_array()) else {
+            return McpToolResult::err("Missing required argument: updates");
+        };
+        let cfg = match self.instances.get_instance(instance_id) {
+            Ok(c) => c,
+            Err(e) => return McpToolResult::err(format!("Instance '{instance_id}' not found: {e}")),
+        };
+        let root = match self.resolve_instance_root(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let target_mc = args
+            .get("target_mc_version")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&cfg.minecraft_version)
+            .to_string();
+        let target_loader = args
+            .get("target_loader")
+            .and_then(|v| v.as_str())
+            .unwrap_or(cfg.loader_type())
+            .to_string();
+
+        let svc = match self.mods_service_for(instance_id) {
+            Ok(s) => s,
+            Err(e) => return McpToolResult::err(e),
+        };
+
+        let mut succeeded = Vec::new();
+        let mut failed = Vec::new();
+
+        for item in updates {
+            let Some(project_id) = item.get("project_id").and_then(|v| v.as_str()) else {
+                failed.push(json!({ "error": "Missing project_id in update item" }));
+                continue;
+            };
+            let version_id = item.get("version_id").and_then(|v| v.as_str());
+            let old_filename = item.get("old_filename").and_then(|v| v.as_str());
+            let side_str = item.get("side").and_then(|v| v.as_str());
+
+            if let Some(old_name) = old_filename {
+                if is_safe_single_filename(old_name) {
+                    for dir in [root.join("mods"), root.join("server").join("mods")] {
+                        let old_path = dir.join(old_name);
+                        if old_path.is_file() {
+                            let _ = backup_to_zircon_dir(&root, &old_path);
+                        }
+                    }
+                }
+            }
+
+            match svc
+                .install_modrinth_version(
+                    project_id,
+                    version_id,
+                    Some(&target_mc),
+                    Some(&target_loader),
+                )
+                .await
+            {
+                Ok(mut entry) => {
+                    if let Some(old_name) = old_filename {
+                        if old_name != entry.filename && is_safe_single_filename(old_name) {
+                            let _ = svc.remove_mod(old_name);
+                            let _ = fs::remove_file(root.join("server").join("mods").join(old_name));
+                        }
+                    }
+                    if let Some(side_val) = side_str.and_then(parse_mod_side) {
+                        if let Ok(updated) = svc.set_mod_side(&entry.filename, side_val) {
+                            entry = updated;
+                        }
+                    }
+                    succeeded.push(json!({
+                        "projectId": project_id,
+                        "oldFilename": old_filename,
+                        "newFilename": entry.filename,
+                        "version": entry.version,
+                    }));
+                }
+                Err(e) => {
+                    failed.push(json!({
+                        "projectId": project_id,
+                        "oldFilename": old_filename,
+                        "error": e.to_string(),
+                    }));
+                }
+            }
+        }
+
+        McpToolResult::ok(json!({
+            "instanceId": instance_id,
+            "updatedCount": succeeded.len(),
+            "failedCount": failed.len(),
+            "succeeded": succeeded,
+            "failed": failed,
+        }))
+    }
+
+    fn tool_set_mod_side(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(filename) = args.get("filename").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: filename");
+        };
+        let Some(side_str) = args.get("side").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: side");
+        };
+        let Some(side) = parse_mod_side(side_str) else {
+            return McpToolResult::err("side must be 'both', 'client', or 'server'");
+        };
+        let svc = match self.mods_service_for(instance_id) {
+            Ok(s) => s,
+            Err(e) => return McpToolResult::err(e),
+        };
+        match svc.set_mod_side(filename, side) {
+            Ok(entry) => McpToolResult::ok(json!({
+                "filename": entry.filename,
+                "side": format!("{:?}", entry.side).to_lowercase(),
+            })),
+            Err(e) => McpToolResult::err(format!("Failed updating mod side: {e}")),
+        }
+    }
+
+    fn tool_write_instance_file(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(rel_path) = args.get("relative_path").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: relative_path");
+        };
+        let Some(content) = args.get("content").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: content");
+        };
+        let workdir = match self.resolve_server_workdir(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let target = match safe_join_relative(&workdir, rel_path) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        if !is_allowed_writable_extension(&target) {
+            return McpToolResult::err("Only text/config/script files may be written with write_instance_file");
+        }
+        if let Some(parent) = target.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                return McpToolResult::err(format!("Failed creating parent directory: {e}"));
+            }
+        }
+        let mut backup_path = None;
+        if target.is_file() {
+            let bak = target.with_extension(format!(
+                "{}.bak",
+                target.extension().and_then(|e| e.to_str()).unwrap_or("txt")
+            ));
+            if fs::copy(&target, &bak).is_ok() {
+                append_rollback_entry(&workdir, "write_instance_file", &bak, &target);
+                backup_path = Some(bak.to_string_lossy().to_string());
+            }
+        }
+        if let Err(e) = fs::write(&target, content) {
+            return McpToolResult::err(format!("Failed writing file: {e}"));
+        }
+        McpToolResult::ok(json!({
+            "written": rel_path,
+            "bytes": content.len(),
+            "backup": backup_path,
+        }))
+    }
+
+    fn tool_delete_instance_file(&self, args: &Value) -> McpToolResult {
+        let Some(instance_id) = args.get("instance_id").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: instance_id");
+        };
+        let Some(rel_path) = args.get("relative_path").and_then(|v| v.as_str()) else {
+            return McpToolResult::err("Missing required argument: relative_path");
+        };
+        let root = match self.resolve_instance_root(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let workdir = match self.resolve_server_workdir(instance_id) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let target = match safe_join_relative(&workdir, rel_path) {
+            Ok(p) => p,
+            Err(e) => return McpToolResult::err(e),
+        };
+        let file_name = target
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if file_name.starts_with("zircon_") || file_name == "bom.json" {
+            return McpToolResult::err("Cannot delete internal Zircon metadata files");
+        }
+        if !target.is_file() {
+            return McpToolResult::err(format!("File not found: {rel_path}"));
+        }
+        let backup = backup_to_zircon_dir(&root, &target);
+        if let Some(ref bak) = backup {
+            append_rollback_entry(&workdir, "delete_instance_file", bak, &target);
+        }
+        if let Err(e) = fs::remove_file(&target) {
+            return McpToolResult::err(format!("Failed deleting file: {e}"));
+        }
+        McpToolResult::ok(json!({
+            "deleted": rel_path,
+            "backup": backup.map(|p| p.to_string_lossy().to_string()),
+        }))
+    }
+}
+
+fn parse_mod_side(s: &str) -> Option<ModSide> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "both" => Some(ModSide::Both),
+        "client" => Some(ModSide::Client),
+        "server" => Some(ModSide::Server),
+        _ => None,
+    }
+}
+
+fn is_allowed_writable_extension(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "toml"
+            | "json"
+            | "json5"
+            | "properties"
+            | "yml"
+            | "yaml"
+            | "cfg"
+            | "txt"
+            | "mcmeta"
+            | "mcfunction"
+            | "js"
+            | "ts"
+            | "snbt"
+            | "md"
+    )
+}
+
+fn backup_to_zircon_dir(instance_root: &Path, file_path: &Path) -> Option<PathBuf> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let backup_dir = instance_root.join(".zircon_backup").join(ts.to_string());
+    if fs::create_dir_all(&backup_dir).is_err() {
+        return None;
+    }
+    let name = file_path.file_name()?;
+    let dest = backup_dir.join(name);
+    fs::copy(file_path, &dest).ok().map(|_| dest)
 }
 
 fn is_safe_single_filename(name: &str) -> bool {

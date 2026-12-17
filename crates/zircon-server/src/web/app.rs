@@ -921,6 +921,82 @@ struct PreparedAiChat {
     tools: crate::ai::ZirconMcpTools,
     tool_defs: Vec<serde_json::Value>,
     messages: Vec<serde_json::Value>,
+    approved_calls: Vec<(String, serde_json::Value)>,
+}
+
+fn is_call_approved(
+    approved: &[(String, serde_json::Value)],
+    name: &str,
+    args: &serde_json::Value,
+) -> bool {
+    approved
+        .iter()
+        .any(|(t, a)| t == name && a == args)
+}
+
+fn format_approval_summary(name: &str, args: &serde_json::Value) -> String {
+    match name {
+        "stop_server" => format!(
+            "Stop server instance {}",
+            args["instance_id"].as_str().unwrap_or("")
+        ),
+        "update_instance_versions" => format!(
+            "Update {} to MC {} ({}{})",
+            args["instance_id"].as_str().unwrap_or("instance"),
+            args["minecraft_version"].as_str().unwrap_or("?"),
+            args["mod_loader"].as_str().unwrap_or("?"),
+            args["loader_version"]
+                .as_str()
+                .map(|v| format!(" {v}"))
+                .unwrap_or_default()
+        ),
+        "send_console_command" => format!(
+            "Run console command: {}",
+            args["command"].as_str().unwrap_or("")
+        ),
+        "manage_ops" => format!(
+            "{} player {}",
+            args["action"].as_str().unwrap_or("op"),
+            args["username"].as_str().unwrap_or("")
+        ),
+        "manage_whitelist" => format!(
+            "Whitelist {}: {}",
+            args["action"].as_str().unwrap_or("update"),
+            args["username"].as_str().unwrap_or("")
+        ),
+        "update_server_properties" => "Update server.properties settings".to_string(),
+        "rollback_last_change" => "Rollback last recorded mod/config change".to_string(),
+        "install_mod" => format!(
+            "Install Modrinth mod '{}' on {}",
+            args["project_id"].as_str().unwrap_or("?"),
+            args["instance_id"].as_str().unwrap_or("instance")
+        ),
+        "remove_mod" => format!(
+            "Back up and remove {} mod(s) from {}",
+            args["filenames"].as_array().map(|a| a.len()).unwrap_or(0),
+            args["instance_id"].as_str().unwrap_or("instance")
+        ),
+        "update_mods_batch" => format!(
+            "Back up old JARs and update {} mod(s) on {}{}",
+            args["updates"].as_array().map(|a| a.len()).unwrap_or(0),
+            args["instance_id"].as_str().unwrap_or("instance"),
+            args["target_mc_version"]
+                .as_str()
+                .map(|v| format!(" to MC {v}"))
+                .unwrap_or_default()
+        ),
+        "write_instance_file" => format!(
+            "Write file {} on {}",
+            args["relative_path"].as_str().unwrap_or("?"),
+            args["instance_id"].as_str().unwrap_or("instance")
+        ),
+        "delete_instance_file" => format!(
+            "Back up and delete {} on {}",
+            args["relative_path"].as_str().unwrap_or("?"),
+            args["instance_id"].as_str().unwrap_or("instance")
+        ),
+        _ => format!("Execute {name}"),
+    }
 }
 
 fn prepare_ai_chat(
@@ -1000,13 +1076,22 @@ fn prepare_ai_chat(
     let mut messages = vec![serde_json::json!({
         "role": "system",
         "content": format!(
-            "You are Zirky, an autonomous Minecraft Server Manager assistant inside Zircon. Zircon lets admins configure both Server-Side and Client-Side mods on an instance (each mod has a side: 'server', 'client', or 'both'): 'server'-only mods run strictly on the server, while any mods marked as 'client' or 'both' are included in the server's Bill of Materials manifest and automatically downloaded to players' local mods folders by Zircon Launcher when they join. You can also upgrade or change Minecraft and mod loader versions (e.g., Fabric Loader 0.19.4 -> 0.19.5+) using `update_instance_versions`. CRITICAL: Work continuously and autonomously until the task is completely finished and verified. NEVER output a status update like 'Let me check...' or 'Disabling them now:' and stop without calling a tool — emit all needed tool calls directly, inspect their results, apply fixes, and verify before giving your final summary.{ctx_note}"
+            "You are Zirky, an autonomous Minecraft Server Manager assistant inside Zircon. Zircon lets admins configure both Server-Side and Client-Side mods on an instance (each mod has a side: 'server', 'client', or 'both'): 'server'-only mods run strictly on the server, while any mods marked as 'client' or 'both' are included in the server's Bill of Materials manifest and automatically downloaded to players' local mods folders by Zircon Launcher when they join. For fast diagnostics, prefer `diagnose_instance` (one-shot config, crash, and mod summary) and `resolve_mod_updates` (batch SHA-1 Modrinth lookup instead of guessing slugs one by one). You can install, update, or remove mods (`install_mod`, `update_mods_batch`, `remove_mod`), change mod sides (`set_mod_side`), write/delete instance files (`write_instance_file`, `delete_instance_file`), and upgrade Minecraft/loader versions (`update_instance_versions`). High-impact write tools pause for user approval automatically. When you want the user to pick between distinct paths or fixes, call `present_options` with up to 4 clickable options instead of asking them to type a choice. CRITICAL: Work continuously and autonomously until the task is completely finished and verified. NEVER output a status update like 'Let me check...' or 'Disabling them now:' and stop without calling a tool — emit all needed tool calls directly, inspect their results, apply fixes, and verify before giving your final summary.{ctx_note}"
         )
     })];
     if let Some(arr) = payload["messages"].as_array() {
         for m in arr {
             if let (Some(role), Some(content)) = (m["role"].as_str(), m["content"].as_str()) {
                 messages.push(serde_json::json!({ "role": role, "content": content }));
+            }
+        }
+    }
+
+    let mut approved_calls = Vec::new();
+    if let Some(arr) = payload["approvedCalls"].as_array() {
+        for item in arr {
+            if let Some(tool) = item["tool"].as_str() {
+                approved_calls.push((tool.to_string(), item["arguments"].clone()));
             }
         }
     }
@@ -1019,6 +1104,7 @@ fn prepare_ai_chat(
         tools,
         tool_defs,
         messages,
+        approved_calls,
     })
 }
 
@@ -1228,9 +1314,25 @@ async fn ai_chat_stream(
                                 continue;
                             };
                             let delta = &val["choices"][0]["delta"];
+                            if let Some(reasoning) = delta["reasoning"]
+                                .as_str()
+                                .or_else(|| delta["reasoning_content"].as_str())
+                                .filter(|s| !s.is_empty())
+                            {
+                                let _ = tx
+                                    .send(Ok(Event::default()
+                                        .event("thinking")
+                                        .data(serde_json::json!({ "text": reasoning }).to_string())))
+                                    .await;
+                            }
                             if let Some(text) = delta["content"].as_str().filter(|s| !s.is_empty()) {
                                 if !turn_started_text {
                                     turn_started_text = true;
+                                    let _ = tx
+                                        .send(Ok(Event::default()
+                                            .event("phase")
+                                            .data(serde_json::json!({ "phase": "output" }).to_string())))
+                                        .await;
                                     if has_streamed_text {
                                         let _ = tx
                                             .send(Ok(Event::default()
@@ -1277,6 +1379,12 @@ async fn ai_chat_stream(
                 return;
             }
 
+            let _ = tx
+                .send(Ok(Event::default()
+                    .event("phase")
+                    .data(serde_json::json!({ "phase": "tools" }).to_string())))
+                .await;
+
             let tool_calls_json: Vec<serde_json::Value> = acc_calls
                 .values()
                 .map(|c| {
@@ -1300,6 +1408,59 @@ async fn ai_chat_stream(
                 let call_id = if c.id.is_empty() { "call_0" } else { c.id.as_str() };
                 let arguments = serde_json::from_str::<serde_json::Value>(&c.arguments)
                     .unwrap_or_else(|_| serde_json::json!({}));
+
+                if c.name == "present_options" {
+                    let question = arguments["question"]
+                        .as_str()
+                        .unwrap_or("Choose an option:")
+                        .to_string();
+                    let options: Vec<serde_json::Value> = arguments["options"]
+                        .as_array()
+                        .map(|arr| {
+                            arr.iter()
+                                .take(4)
+                                .filter_map(|o| {
+                                    let label = o["label"].as_str()?.trim();
+                                    let value = o["value"].as_str().unwrap_or(label).trim();
+                                    if label.is_empty() {
+                                        None
+                                    } else {
+                                        Some(serde_json::json!({ "label": label, "value": value }))
+                                    }
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let _ = tx
+                        .send(Ok(Event::default()
+                            .event("options")
+                            .data(serde_json::json!({ "question": question, "options": options }).to_string())))
+                        .await;
+                    let _ = tx.send(Ok(Event::default().event("done").data("{}"))).await;
+                    return;
+                }
+
+                if crate::ai::ZirconMcpTools::tool_requires_approval(&c.name)
+                    && !is_call_approved(&ctx.approved_calls, &c.name, &arguments)
+                {
+                    let summary = format_approval_summary(&c.name, &arguments);
+                    let _ = tx
+                        .send(Ok(Event::default()
+                            .event("approval")
+                            .data(
+                                serde_json::json!({
+                                    "id": call_id,
+                                    "tool": c.name,
+                                    "summary": summary,
+                                    "arguments": arguments,
+                                })
+                                .to_string(),
+                            )))
+                        .await;
+                    let _ = tx.send(Ok(Event::default().event("done").data("{}"))).await;
+                    return;
+                }
+
                 let result = ctx
                     .tools
                     .execute_tool(crate::ai::McpToolCall {

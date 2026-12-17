@@ -103,7 +103,7 @@
           v-else
           name="z-grid-flip"
           tag="div"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4"
+          class="grid grid-cols-[repeat(auto-fill,minmax(275px,1fr))] gap-4"
         >
           <!-- Discovered LAN / Friend Worlds rendered directly as glowing emerald 2-zone cards -->
           <div
@@ -152,13 +152,13 @@
                 </div>
               </div>
 
-              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
                 <span class="text-[10px] font-mono text-slate-400 truncate capitalize">
                   {{ lan.loaderType || 'LAN Beacon' }}
                 </span>
                 <button
                   type="button"
-                  class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap ml-auto"
                   @click="onJoinLanServer(lan)"
                 >
                   <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
@@ -264,22 +264,22 @@
               </div>
 
               <!-- Card Footer Actions -->
-              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10">
-                <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                   <button
                     type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     :title="$t('servers.split_screen_title')"
                     @click.stop="openCouchCoop(server)"
                   >
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
                     </svg>
                     <span class="hidden xl:inline text-[11px]">Co-Op</span>
                   </button>
                   <button
                     type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer"
+                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer whitespace-nowrap"
                     :title="$t('servers.configure_title')"
                     @click.stop="openConfigModal(server)"
                   >
@@ -287,7 +287,7 @@
                   </button>
                   <button
                     type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold cursor-pointer"
+                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold cursor-pointer whitespace-nowrap"
                     title="Copy Share Link"
                     @click.stop="copyShareLink(server)"
                   >
@@ -298,16 +298,16 @@
                 <button
                   v-if="isLaunching(server.address)"
                   type="button"
-                  class="z-btn-accent px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                  class="z-btn-accent px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap ml-auto"
                   disabled
                 >
-                  <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin" />
+                  <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin shrink-0" />
                   {{ $t('servers.btn_launching') }}
                 </button>
                 <button
                   v-else-if="gameRunning"
                   type="button"
-                  class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap ml-auto"
                   :class="isThisServerRunning(server.address) ? 'border-rose-500/45 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25' : 'border-white/10 bg-white/5 text-slate-500'"
                   :disabled="!isThisServerRunning(server.address)"
                   @click.stop="stopGame"
@@ -317,10 +317,10 @@
                 <button
                   v-else
                   type="button"
-                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap ml-auto"
                   @click.stop="playServer(server)"
                 >
-                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                  <svg class="w-3.5 h-3.5 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                   {{ $t('servers.btn_play') }}
                 </button>
               </div>
@@ -376,7 +376,7 @@
           v-if="rankedRecommended.length > 0"
           name="z-grid-flip"
           tag="div"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4"
+          class="grid grid-cols-[repeat(auto-fill,minmax(275px,1fr))] gap-4"
         >
           <div
             v-for="(rec, rIdx) in rankedRecommended"
@@ -452,10 +452,10 @@
               </div>
 
               <!-- Footer -->
-              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
                 <button
                   type="button"
-                  class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer"
+                  class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer whitespace-nowrap"
                   :title="$t('servers.configure_title')"
                   @click="openConfigModal(rec)"
                 >
@@ -464,16 +464,16 @@
                 <button
                   v-if="isLaunching(rec.address)"
                   type="button"
-                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap ml-auto"
                   disabled
                 >
-                  <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin" />
+                  <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin shrink-0" />
                   {{ $t('servers.btn_launching') }}
                 </button>
                 <button
                   v-else-if="gameRunning && isThisServerRunning(rec.address)"
                   type="button"
-                  class="px-4 py-1.5 rounded-xl text-xs font-bold border border-rose-500/45 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                  class="px-4 py-1.5 rounded-xl text-xs font-bold border border-rose-500/45 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 cursor-pointer shrink-0 whitespace-nowrap ml-auto"
                   @click="stopGame"
                 >
                   {{ $t('servers.btn_stop') }}
@@ -481,11 +481,11 @@
                 <button
                   v-else
                   type="button"
-                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap ml-auto"
                   :disabled="gameRunning"
                   @click="playRecommended(rec)"
                 >
-                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                  <svg class="w-3.5 h-3.5 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                   {{ $t('servers.btn_play') }}
                 </button>
               </div>

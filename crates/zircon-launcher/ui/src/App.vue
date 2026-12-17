@@ -273,6 +273,52 @@
           </div>
         </div>
 
+        <!-- First-Run Telemetry Disclosure Banner -->
+        <div
+          v-if="!telemetryBannerDismissed"
+          class="relative z-20 mx-5 mt-3 px-4 py-2.5 rounded-2xl bg-slate-900/75 border border-slate-700/60 flex items-center justify-between gap-3 shadow-lg shadow-black/20 backdrop-blur-md animate-in fade-in duration-200"
+        >
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            </div>
+            <div class="text-xs text-slate-200 truncate">
+              Help improve Zircon by sharing anonymous crash reports and basic hardware info (no personal data or IPs).
+              <a
+                href="https://zirconmc.net/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-accent-bright hover:underline ml-1"
+              >Privacy Policy</a>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              class="z-btn-accent text-xs font-bold px-3 py-1 rounded-xl shadow-sm cursor-pointer"
+              @click="acceptTelemetryBanner"
+            >
+              Share Anonymous Data
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-xl text-xs font-medium text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+              @click="declineTelemetryBanner"
+            >
+              No Thanks
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-xl text-xs font-medium text-slate-400 hover:text-white bg-transparent hover:bg-white/5 transition-colors cursor-pointer"
+              @click="openTelemetrySettings"
+            >
+              Settings
+            </button>
+          </div>
+        </div>
+
         <div class="relative z-10 flex-1 min-h-0 overflow-hidden">
           <ServersView
             v-if="mountedViews.servers"
@@ -468,13 +514,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('zircon:zirky-updated', refreshZirkyState);
 });
 
-async function handleZirkyChat(history) {
+async function handleZirkyChat(history, callbacks) {
   const res = await invoke('zirky_chat', {
     messages: history,
     context: {
       app: 'zircon-launcher',
       activeView: activeTab.value || 'servers',
     },
+    approvedCalls: callbacks?.approvedCalls || [],
   });
   for (const act of res.uiActions || []) {
     if (act.kind === 'apply_settings' && act.payload) {
@@ -487,6 +534,8 @@ async function handleZirkyChat(history) {
   return {
     reply: res.reply,
     toolEvents: res.toolEvents,
+    pendingOptions: res.pendingOptions,
+    pendingApproval: res.pendingApproval,
   };
 }
 
@@ -733,6 +782,49 @@ function dismissExplorerBanner() {
   }
 }
 
+const telemetryBannerDismissed = ref(
+  typeof localStorage !== 'undefined' ? localStorage.getItem('zircon_telemetry_banner_dismissed') === 'true' : false
+);
+
+async function acceptTelemetryBanner() {
+  telemetryBannerDismissed.value = true;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('zircon_telemetry_banner_dismissed', 'true');
+  }
+  try {
+    const s = await api.getSettings();
+    if (s) {
+      await api.saveSettings({ ...s, telemetryEnabled: true, telemetryNoticeDismissed: true });
+      await invoke('trigger_telemetry_heartbeat');
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+async function declineTelemetryBanner() {
+  telemetryBannerDismissed.value = true;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('zircon_telemetry_banner_dismissed', 'true');
+  }
+  try {
+    const s = await api.getSettings();
+    if (s) {
+      await api.saveSettings({ ...s, telemetryEnabled: false, telemetryNoticeDismissed: true });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function openTelemetrySettings() {
+  telemetryBannerDismissed.value = true;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('zircon_telemetry_banner_dismissed', 'true');
+  }
+  activeTab.value = 'settings';
+}
+
 function triggerLoginModal(title = '', reason = '', action = null) {
   loginModalTitle.value = title;
   loginModalReason.value = reason;
@@ -936,6 +1028,9 @@ onMounted(async () => {
 
   api.getSettings().then((s) => {
     if (s) {
+      if (s.telemetryNoticeDismissed) {
+        telemetryBannerDismissed.value = true;
+      }
       applyTheme({
         theme: s.theme,
         customAccent: s.customAccent,

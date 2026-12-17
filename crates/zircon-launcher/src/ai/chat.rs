@@ -44,10 +44,44 @@ pub struct ZirkyUiAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ZirkyOptionItem {
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyOptionsPrompt {
+    pub question: String,
+    pub options: Vec<ZirkyOptionItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyPendingApproval {
+    pub id: String,
+    pub tool: String,
+    pub summary: String,
+    pub arguments: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZirkyApprovedCall {
+    pub tool: String,
+    pub arguments: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ZirkyChatResponse {
     pub reply: String,
     pub tool_events: Vec<ZirkyToolEvent>,
     pub ui_actions: Vec<ZirkyUiAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_options: Option<ZirkyOptionsPrompt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_approval: Option<ZirkyPendingApproval>,
 }
 
 #[derive(Debug, Clone)]
@@ -283,13 +317,48 @@ pub fn launcher_tool_schemas() -> Vec<ToolSchema> {
                 "required": ["instance_id"]
             }),
         },
+        ToolSchema {
+            name: "present_options".into(),
+            description: "Presents up to 4 clickable choice buttons to the user in the Zirky UI when you need them to choose between distinct next steps or fixes.".into(),
+            input_schema: json!({
+                "type": "object",
+                "required": ["question", "options"],
+                "properties": {
+                    "question": { "type": "string" },
+                    "options": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "required": ["label", "value"],
+                            "properties": {
+                                "label": { "type": "string" },
+                                "value": { "type": "string" }
+                            }
+                        }
+                    }
+                }
+            }),
+        },
     ]
+}
+
+pub fn launcher_tool_requires_approval(name: &str) -> bool {
+    matches!(
+        name,
+        "update_offline_instance"
+            | "remove_offline_mod"
+            | "write_offline_file"
+            | "launch_offline_instance"
+    )
 }
 
 pub async fn run_zirky_chat(
     cfg: &ZirkyAiConfig,
     messages: &[ZirkyChatMessage],
     context: &ZirkyChatContext,
+    approved_calls: &[ZirkyApprovedCall],
     mut exec_local: LocalToolExecutor<'_>,
 ) -> Result<ZirkyChatResponse, String> {
     let provider = AiProvider::from_str_lossy(&cfg.provider);
@@ -428,6 +497,8 @@ pub async fn run_zirky_chat(
                 reply,
                 tool_events,
                 ui_actions,
+                pending_options: None,
+                pending_approval: None,
             });
         }
 
@@ -437,6 +508,57 @@ pub async fn run_zirky_chat(
             let name = tc["function"]["name"].as_str().unwrap_or_default().to_string();
             let args_str = tc["function"]["arguments"].as_str().unwrap_or("{}");
             let args: Value = serde_json::from_str(args_str).unwrap_or_else(|_| json!({}));
+
+            if name == "present_options" {
+                let question = args["question"]
+                    .as_str()
+                    .unwrap_or("Choose an option:")
+                    .to_string();
+                let options: Vec<ZirkyOptionItem> = args["options"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .take(4)
+                            .filter_map(|o| {
+                                let label = o["label"].as_str()?.trim().to_string();
+                                let value = o["value"].as_str().unwrap_or(&label).trim().to_string();
+                                if label.is_empty() {
+                                    None
+                                } else {
+                                    Some(ZirkyOptionItem { label, value })
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let reply = msg["content"].as_str().unwrap_or("").to_string();
+                return Ok(ZirkyChatResponse {
+                    reply,
+                    tool_events,
+                    ui_actions,
+                    pending_options: Some(ZirkyOptionsPrompt { question, options }),
+                    pending_approval: None,
+                });
+            }
+
+            if launcher_tool_requires_approval(&name)
+                && !approved_calls.iter().any(|a| a.tool == name && a.arguments == args)
+            {
+                let reply = msg["content"].as_str().unwrap_or("").to_string();
+                let summary = format!("Execute {name}");
+                return Ok(ZirkyChatResponse {
+                    reply,
+                    tool_events,
+                    ui_actions,
+                    pending_options: None,
+                    pending_approval: Some(ZirkyPendingApproval {
+                        id,
+                        tool: name,
+                        summary,
+                        arguments: args,
+                    }),
+                });
+            }
 
             let (ok, output) =
                 execute_any_tool(&client, &name, args, &mut exec_local, &server_mcp, &mut ui_actions).await;
@@ -457,6 +579,8 @@ pub async fn run_zirky_chat(
         reply: "Reached maximum tool steps for this turn.".to_string(),
         tool_events,
         ui_actions,
+        pending_options: None,
+        pending_approval: None,
     })
 }
 

@@ -405,12 +405,12 @@
           <div v-else-if="activeTab === 'library'" key="library" class="z-scroll-pane flex-1 min-h-0 overflow-y-auto pr-2 pb-2 flex flex-col gap-4">
             <!-- 1. Clone by Minecraft Username -->
             <div class="z-piece-top z-card p-4">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex flex-col gap-3">
                 <div>
                   <div class="z-section text-white font-bold text-sm">{{ $t('skins.clone_title') }}</div>
                   <p class="text-xs text-slate-400 mt-0.5">{{ $t('skins.clone_desc') }}</p>
                 </div>
-                <div class="flex gap-2 sm:w-80 shrink-0">
+                <div class="flex gap-2 w-full">
                   <input
                     v-model="cloneUsername"
                     class="z-input flex-1 text-xs py-2 px-3"

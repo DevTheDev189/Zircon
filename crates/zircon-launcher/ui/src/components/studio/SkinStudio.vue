@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full h-full flex flex-col bg-[#070b10] rounded-2xl border border-edge overflow-hidden select-none relative shadow-2xl">
+  <div ref="studioRootRef" class="w-full h-full flex flex-col bg-[#070b10] rounded-2xl border border-edge overflow-hidden select-none relative shadow-2xl">
     <!-- TIER 1: Document & File Action Bar (Spacious 2026 Glassmorphism) -->
     <div class="h-11 px-4 bg-gradient-to-r from-[#0e1622]/95 via-[#0e1622]/90 to-[#070b10]/95 border-b border-white/10 flex items-center justify-between gap-3 shrink-0 z-20 backdrop-blur-xl">
       <!-- Left: File / Skin Name & Model Variant (Never squished) -->
@@ -325,6 +325,53 @@
       </div>
     </div>
 
+    <!-- SQUISHED LAYOUT BANNER (Only shown when Skin Studio is cramped and window isn't expanded) -->
+    <div
+      v-if="showSquishBanner"
+      class="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 z-10"
+    >
+      <div class="flex items-center gap-2 text-amber-200 min-w-0">
+        <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+        <span class="font-medium">Paint Studio looks a bit squished here — fullscreen or maximize the window for more room.</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+        <button
+          v-if="workspaceMode === 'split'"
+          type="button"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition-colors cursor-pointer"
+          @click="workspaceMode = '2d'"
+        >
+          2D Only
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/10 border border-white/15 text-white transition-colors cursor-pointer"
+          @click="maximizeWindow"
+        >
+          Maximize
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors cursor-pointer"
+          @click="fullscreenWindow"
+        >
+          Fullscreen
+        </button>
+        <button
+          type="button"
+          class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          title="Dismiss"
+          @click="dismissedSquishPrompt = true"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
     <!-- MAIN WORKSPACE AREA: Sidebar + Split/Dynamic Viewports -->
     <div class="flex-1 min-h-0 flex p-2.5 gap-2.5 overflow-hidden relative">
       <!-- Left Column: Collapsible Sidebar (Tools & Colors vs Parts & Layers) -->
@@ -429,7 +476,8 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import SkinToolbar from './SkinToolbar.vue';
 import SkinMannequinWidget from './SkinMannequinWidget.vue';
 import SkinCanvas2D from './SkinCanvas2D.vue';
@@ -454,9 +502,50 @@ const sidebarTab = ref('tools'); // 'tools' | 'parts'
 const isSidebarOpen = ref(true); // collapsible sidebar
 const splitRatio = ref(50); // percentage for 2D canvas in split view
 const splitAreaRef = ref(null);
+const studioRootRef = ref(null);
+const studioSize = ref({ width: 1200, height: 800 });
+const isWindowExpanded = ref(false);
+const dismissedSquishPrompt = ref(false);
 const toastMessage = ref('');
 let toastTimeout = null;
 let isDraggingSplit = false;
+let studioResizeObserver = null;
+
+const showSquishBanner = computed(() => {
+  if (dismissedSquishPrompt.value || isWindowExpanded.value) return false;
+  const minWidth = workspaceMode.value === 'split' && isSidebarOpen.value ? 940 : workspaceMode.value === 'split' ? 780 : 680;
+  return studioSize.value.width < minWidth || studioSize.value.height < 500;
+});
+
+async function refreshWindowExpandedState() {
+  try {
+    const win = getCurrentWindow();
+    const [max, full] = await Promise.all([win.isMaximized(), win.isFullscreen()]);
+    isWindowExpanded.value = Boolean(max || full);
+  } catch {
+    isWindowExpanded.value = false;
+  }
+}
+
+async function maximizeWindow() {
+  try {
+    const win = getCurrentWindow();
+    await win.maximize();
+    await refreshWindowExpandedState();
+  } catch (err) {
+    showToast('Press F11 or maximize your browser/window for more room.');
+  }
+}
+
+async function fullscreenWindow() {
+  try {
+    const win = getCurrentWindow();
+    await win.setFullscreen(true);
+    await refreshWindowExpandedState();
+  } catch (err) {
+    await maximizeWindow();
+  }
+}
 
 // --- Draggable Splitter Logic ---
 function startSplitDrag(e) {
@@ -620,10 +709,25 @@ function onKeyDown(e) {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
+  refreshWindowExpandedState();
+  if (studioRootRef.value && typeof ResizeObserver !== 'undefined') {
+    studioResizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) {
+        studioSize.value = { width: rect.width, height: rect.height };
+        refreshWindowExpandedState();
+      }
+    });
+    studioResizeObserver.observe(studioRootRef.value);
+  }
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
+  if (studioResizeObserver) {
+    studioResizeObserver.disconnect();
+    studioResizeObserver = null;
+  }
   stopSplitDrag();
   if (toastTimeout) clearTimeout(toastTimeout);
 });

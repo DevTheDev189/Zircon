@@ -257,16 +257,23 @@
               </g>
             </g>
 
-            <!-- THINKING / TINKERING (Scrolling Terminal) -->
+            <!-- THINKING / TINKERING (Seamless Infinite Scrolling Terminal) -->
             <g class="zirky-expr" :class="{ 'is-active': state === 'thinking' }" transform-origin="160 122">
               <g class="zirky-term-scroll" opacity="0.9">
-                <rect x="116" y="96" width="44" height="3.5" rx="1.7" class="zirky-fill-accent" />
-                <rect x="116" y="105" width="76" height="3.5" rx="1.7" class="zirky-fill-bright" />
-                <rect x="116" y="114" width="58" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.7" />
-                <rect x="116" y="123" width="82" height="3.5" rx="1.7" class="zirky-fill-bright" opacity="0.85" />
-                <rect x="116" y="132" width="49" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.65" />
-                <rect x="116" y="141" width="68" height="3.5" rx="1.7" class="zirky-fill-bright" />
-                <rect x="116" y="150" width="40" height="3.5" rx="1.7" class="zirky-fill-accent" />
+                <!-- Tile A (6 rows x 9px = 54px) -->
+                <rect x="116" y="92" width="44" height="3.5" rx="1.7" class="zirky-fill-accent" />
+                <rect x="116" y="101" width="76" height="3.5" rx="1.7" class="zirky-fill-bright" />
+                <rect x="116" y="110" width="58" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.7" />
+                <rect x="116" y="119" width="82" height="3.5" rx="1.7" class="zirky-fill-bright" opacity="0.85" />
+                <rect x="116" y="128" width="49" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.65" />
+                <rect x="116" y="137" width="68" height="3.5" rx="1.7" class="zirky-fill-bright" />
+                <!-- Tile B (exact +54px offset for seamless loop) -->
+                <rect x="116" y="146" width="44" height="3.5" rx="1.7" class="zirky-fill-accent" />
+                <rect x="116" y="155" width="76" height="3.5" rx="1.7" class="zirky-fill-bright" />
+                <rect x="116" y="164" width="58" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.7" />
+                <rect x="116" y="173" width="82" height="3.5" rx="1.7" class="zirky-fill-bright" opacity="0.85" />
+                <rect x="116" y="182" width="49" height="3.5" rx="1.7" class="zirky-fill-accent" opacity="0.65" />
+                <rect x="116" y="191" width="68" height="3.5" rx="1.7" class="zirky-fill-bright" />
               </g>
               <rect x="116" y="148" width="10" height="4" rx="1" fill="#ffffff" class="zirky-cursor-blink" />
             </g>
@@ -494,8 +501,8 @@ const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
 @keyframes termScroll {
-  0% { transform: translateY(6px); }
-  100% { transform: translateY(-16px); }
+  0% { transform: translateY(0px); }
+  100% { transform: translateY(-54px); }
 }
 
 @keyframes cursorBlink {

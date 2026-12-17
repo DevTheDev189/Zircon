@@ -196,6 +196,7 @@ html[data-ui-scale="1.4"] #app {
   height: 24rem;
   border-radius: 9999px;
   background-color: var(--color-accent);
+  opacity: 0.16;
   filter: blur(80px);
   pointer-events: none;
   z-index: 0;
@@ -211,11 +212,17 @@ html[data-ui-scale="1.4"] #app {
   height: 44rem;
   border-radius: 9999px;
   background-color: var(--color-accent-bright, var(--color-accent));
+  opacity: 0.14;
   filter: blur(90px);
   pointer-events: none;
   z-index: 0;
   animation: zircon-ambient-corner 15s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+html.reduce-motion .z-ambient-glow-top,
+html.reduce-motion .z-ambient-glow-corner {
+  animation: none !important;
 }
 
 /* ==========================================================================
@@ -627,6 +634,36 @@ html[data-ui-scale="1.4"] #app {
   transition: transform 0.88s cubic-bezier(0.16, 1, 0.3, 1) !important;
   transition-delay: calc(min(var(--z-stagger, 0), 8) * 55ms) !important;
   transform: translate3d(0, 0, 0) !important;
+}
+
+/* Disable all view-switch, card-stagger, and hover-lift motion under Reduced Motion */
+html.reduce-motion .z-view-stage.is-leaving .z-piece-top,
+html.reduce-motion .z-view-stage.is-leaving .z-piece-left,
+html.reduce-motion .z-view-stage.is-leaving .z-piece-right,
+html.reduce-motion .z-view-stage.is-leaving .z-piece-bottom,
+html.reduce-motion .z-view-stage.is-leaving .z-card-stagger,
+html.reduce-motion .z-view-stage.is-entering-from .z-piece-top,
+html.reduce-motion .z-view-stage.is-entering-from .z-piece-left,
+html.reduce-motion .z-view-stage.is-entering-from .z-piece-right,
+html.reduce-motion .z-view-stage.is-entering-from .z-piece-bottom,
+html.reduce-motion .z-view-stage.is-entering-from .z-card-stagger,
+html.reduce-motion .z-view-stage.is-entering .z-piece-top,
+html.reduce-motion .z-view-stage.is-entering .z-piece-left,
+html.reduce-motion .z-view-stage.is-entering .z-piece-right,
+html.reduce-motion .z-view-stage.is-entering .z-piece-bottom,
+html.reduce-motion .z-view-stage.is-entering .z-card-stagger {
+  transition: none !important;
+  transition-delay: 0ms !important;
+  transform: none !important;
+}
+
+html.reduce-motion .z-card-stagger,
+html.reduce-motion .z-card-stagger:hover,
+html.reduce-motion .z-card:hover {
+  transform: none !important;
+  transition: none !important;
+  transition-delay: 0ms !important;
+  animation: none !important;
 }
 
 /* Smooth Grid Filter / Sort / Hide Reflow */

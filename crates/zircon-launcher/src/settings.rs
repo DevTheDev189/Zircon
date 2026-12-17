@@ -79,6 +79,12 @@ pub struct LauncherSettings {
     pub sound_cues: bool,
     /// Preferred UI language code ("en", "es", "pt-BR", etc.).
     pub preferred_locale: String,
+    /// Whether anonymous telemetry & scrubbed crash reporting is enabled (default true).
+    #[serde(default = "default_true")]
+    pub telemetry_enabled: bool,
+    /// Whether the user has dismissed the first-run telemetry disclosure banner.
+    #[serde(default)]
+    pub telemetry_notice_dismissed: bool,
     /// Whether Zirky AI assistant is enabled (defaults to true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_enabled: Option<bool>,
@@ -111,6 +117,10 @@ pub struct LauncherSettings {
     pub ai_openai_host_id: Option<String>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 impl Default for LauncherSettings {
     fn default() -> Self {
         Self {
@@ -139,6 +149,8 @@ impl Default for LauncherSettings {
             colorblind_badges: false,
             sound_cues: true,
             preferred_locale: "en".to_string(),
+            telemetry_enabled: true,
+            telemetry_notice_dismissed: false,
             ai_enabled: None,
             ai_provider: None,
             ai_model: None,
@@ -331,6 +343,8 @@ mod tests {
             colorblind_badges: true,
             sound_cues: true,
             preferred_locale: "en".to_string(),
+            telemetry_enabled: true,
+            telemetry_notice_dismissed: false,
             ai_enabled: None,
             ai_provider: None,
             ai_model: None,

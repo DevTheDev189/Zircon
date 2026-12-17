@@ -268,6 +268,7 @@ async function handleZirkyServerChat(
       baseUrl: prefs.baseUrl || '',
       instanceId: selectedInstance.value?.id || null,
       messages: history,
+      approvedCalls: callbacks?.approvedCalls || [],
     }),
   });
 
@@ -307,6 +308,12 @@ async function handleZirkyServerChat(
     if (eventName === 'token' && typeof payload.text === 'string') {
       fullReply += payload.text;
       callbacks?.onToken?.(payload.text);
+    } else if (eventName === 'thinking' && typeof payload.text === 'string') {
+      callbacks?.onThinking?.(payload.text);
+    } else if (eventName === 'phase' && typeof payload.phase === 'string') {
+      if (payload.phase === 'thinking' || payload.phase === 'tools' || payload.phase === 'output') {
+        callbacks?.onPhase?.(payload.phase);
+      }
     } else if (eventName === 'tool' && typeof payload.tool === 'string') {
       const ev: ZirkyWidgetToolEvent = {
         tool: payload.tool,
@@ -315,6 +322,18 @@ async function handleZirkyServerChat(
       };
       toolEvents.push(ev);
       callbacks?.onToolEvent?.(ev);
+    } else if (eventName === 'options' && typeof payload.question === 'string') {
+      callbacks?.onOptions?.({
+        question: payload.question,
+        options: Array.isArray(payload.options) ? payload.options : [],
+      });
+    } else if (eventName === 'approval' && typeof payload.tool === 'string') {
+      callbacks?.onApproval?.({
+        id: String(payload.id || 'call_0'),
+        tool: payload.tool,
+        summary: String(payload.summary || `Execute ${payload.tool}`),
+        arguments: (payload.arguments as Record<string, unknown>) || {},
+      });
     } else if (eventName === 'error') {
       throw new Error(String(payload.error || 'Zirky stream failed'));
     }

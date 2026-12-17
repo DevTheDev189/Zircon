@@ -78,6 +78,56 @@
         </div>
       </div>
 
+      <!-- Settings Search Bar (Intent & Synonym Search) -->
+      <div class="relative mb-3">
+        <div class="relative flex items-center">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
+          </svg>
+          <input
+            v-model="settingsSearchQuery"
+            type="text"
+            placeholder="Search settings (e.g. RAM, FPS, dyslexia font, Discord, Java, logs)..."
+            class="z-input w-full pl-9 pr-8 py-2 text-xs"
+            @keydown.escape="settingsSearchQuery = ''"
+          />
+          <button
+            v-if="settingsSearchQuery"
+            type="button"
+            class="absolute right-2.5 text-slate-400 hover:text-white text-xs cursor-pointer"
+            title="Clear search"
+            @click="settingsSearchQuery = ''"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Instant Ranked Search Results -->
+        <div
+          v-if="settingsSearchQuery.trim()"
+          class="mt-2 p-2 rounded-2xl bg-well/90 border border-slate-800/90 shadow-xl space-y-1 max-h-60 overflow-y-auto"
+        >
+          <div v-if="settingsSearchResults.length === 0" class="px-3 py-2 text-xs text-slate-400">
+            No settings matched "{{ settingsSearchQuery.trim() }}". Try keywords like memory, gpu, theme, font, ai, or java.
+          </div>
+          <button
+            v-for="item in settingsSearchResults"
+            :key="item.id"
+            type="button"
+            class="w-full text-left px-3 py-2 rounded-xl hover:bg-accent/15 border border-transparent hover:border-accent/35 transition-all flex items-center justify-between gap-2 cursor-pointer group"
+            @click="jumpToSettingSection(item)"
+          >
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white group-hover:text-accent-bright truncate">{{ item.title }}</div>
+              <div class="text-[11px] text-slate-400 truncate">{{ item.description }}</div>
+            </div>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-well/70 border border-slate-800/80 text-slate-300 shrink-0">
+              {{ item.categoryLabel }}
+            </span>
+          </button>
+        </div>
+      </div>
+
       <!-- Category Filter Navigation Bar (wraps cleanly instead of clipping mid-pill) -->
       <div class="flex items-center flex-wrap gap-1.5 pb-2 mb-4">
         <button
@@ -98,7 +148,12 @@
       </div>
 
       <!-- ================= SECTION 1: PERFORMANCE & HARDWARE ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'performance'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'performance'"
+        data-setting-section="performance"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'performance' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -264,7 +319,12 @@
       </div>
 
       <!-- ================= SECTION 2: GAME WINDOW & DISPLAY ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'display'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'display'"
+        data-setting-section="display"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'display' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -358,7 +418,12 @@
       </div>
 
       <!-- ================= SECTION 3: THEMES & PERSONALIZATION ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'appearance'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'appearance'"
+        data-setting-section="appearance"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'appearance' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -932,7 +997,12 @@
       </div>
 
       <!-- ================= SECTION: ACCESSIBILITY & ERGONOMICS ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'accessibility'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'accessibility'"
+        data-setting-section="accessibility"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'accessibility' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -1110,8 +1180,13 @@
         </div>
       </div>
 
-            <!-- ================= SECTION: KEYBINDS ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'keybinds'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-3">
+      <!-- ================= SECTION: KEYBINDS ================= -->
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'keybinds'"
+        data-setting-section="keybinds"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-3 transition-all"
+        :class="highlightedSection === 'keybinds' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shadow-[0_0_12px_rgba(71,210,201,0.2)]">
@@ -1141,7 +1216,12 @@
       </div>
 
       <!-- ================= SECTION 4B: ZIRKY AI ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'zirky'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'zirky'"
+        data-setting-section="zirky"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'zirky' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2.5">
             <ZirkyAvatar state="idle" :size="32" />
@@ -1154,7 +1234,7 @@
             class="text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider font-mono border"
             :class="zirkyConfig.hasApiKey || zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
               ? 'bg-accent/15 text-accent-bright border-accent/30'
-              : 'bg-slate-800 text-slate-400 border-slate-700'"
+              : 'bg-well/70 text-slate-400 border-slate-800/80'"
           >
             {{
               zirkyConfig.provider === 'ollama' || zirkyConfig.provider === 'lmstudio'
@@ -1168,7 +1248,7 @@
 
         <!-- Enable / Disable Zirky AI -->
         <div
-          class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3 transition-all"
+          class="p-3 rounded-xl bg-well/70 border border-slate-800/80 flex items-center justify-between gap-3 transition-all"
           :class="zirkyFocus === 'disable' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
         >
           <div class="text-[11px] text-slate-300">
@@ -1180,7 +1260,7 @@
             class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border transition-colors shrink-0"
             :class="zirkyForm.enabled
               ? 'bg-accent/20 text-accent-bright border-accent/40'
-              : 'bg-slate-800 text-slate-400 border-slate-700'"
+              : 'bg-well/80 text-slate-400 border-slate-800/80 hover:text-white'"
             @click="zirkyForm.enabled = !zirkyForm.enabled; saveZirkyConfig(false)"
           >
             {{ zirkyForm.enabled ? 'Enabled' : 'Disabled' }}
@@ -1194,7 +1274,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="text-[11px] font-semibold text-slate-300 block mb-1">Provider</label>
-            <div class="flex items-center gap-1 p-1 rounded-xl bg-black/35 border border-white/10">
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-well/80 border border-slate-800/80">
               <button
                 type="button"
                 class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer"
@@ -1226,7 +1306,7 @@
               <label class="text-[11px] font-semibold text-slate-300">Selected Model</label>
               <button
                 type="button"
-                class="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                class="text-[10px] text-accent-bright hover:text-white font-semibold cursor-pointer"
                 :disabled="zirkyModelsLoading"
                 @click="fetchZirkyModels"
               >
@@ -1253,7 +1333,7 @@
         <!-- OpenRouter One-Click PKCE Connect -->
         <div
           v-if="zirkyForm.provider === 'openrouter'"
-          class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
+          class="p-3 rounded-xl bg-well/70 border border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
         >
           <div class="text-[11px] text-slate-300">
             <strong class="text-white block">Connect OpenRouter Account</strong>
@@ -1272,7 +1352,7 @@
         </div>
 
         <!-- Live Model Browser -->
-        <div class="p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-2.5">
+        <div class="p-3 rounded-xl bg-well/60 border border-slate-800/80 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[11px] font-bold text-slate-200">
               Live Model Browser
@@ -1280,12 +1360,12 @@
             </span>
             <div class="flex items-center gap-2">
               <label v-if="zirkyForm.provider === 'openrouter'" class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
-                <input v-model="zirkyFreeOnly" type="checkbox" class="accent-cyan-400" />
+                <input v-model="zirkyFreeOnly" type="checkbox" class="zircon-check" />
                 Free only
               </label>
               <button
                 type="button"
-                class="px-2.5 py-1 rounded-lg text-[11px] border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 cursor-pointer"
+                class="px-2.5 py-1 rounded-lg text-[11px] bg-well/70 border border-slate-800/80 text-slate-300 hover:text-white hover:border-slate-700 cursor-pointer"
                 :disabled="zirkyModelsLoading"
                 @click="fetchZirkyModels"
               >
@@ -1313,7 +1393,7 @@
               class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer border"
               :class="zirkyForm.model === m.id
                 ? 'bg-accent/20 border-accent/50 text-white'
-                : 'bg-slate-900/60 border-slate-800/60 text-slate-300 hover:border-slate-700 hover:text-white'"
+                : 'bg-well/70 border-slate-800/80 text-slate-300 hover:border-accent/40 hover:text-white'"
               @click="zirkyForm.model = m.id"
             >
               <div class="min-w-0 truncate">
@@ -1324,7 +1404,7 @@
                 <span
                   v-if="m.pricingLabel"
                   class="text-[10px] px-1.5 py-0.5 rounded font-mono"
-                  :class="m.isFree ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'"
+                  :class="m.isFree ? 'bg-emerald-500/20 text-emerald-300' : 'bg-well/80 border border-slate-800/80 text-slate-300'"
                 >
                   {{ m.pricingLabel }}
                 </span>
@@ -1339,7 +1419,7 @@
         <div v-if="zirkyForm.provider !== 'ollama' && zirkyForm.provider !== 'lmstudio'">
           <label class="text-[11px] font-semibold text-slate-300 block mb-1">
             API Key
-            <span v-if="zirkyConfig.hasApiKey" class="text-[10px] text-cyan-400 font-mono ml-1.5">
+            <span v-if="zirkyConfig.hasApiKey" class="text-[10px] text-accent-bright font-mono ml-1.5">
               (Saved: {{ zirkyConfig.apiKeyMasked }})
             </span>
           </label>
@@ -1362,7 +1442,7 @@
         </div>
 
         <div class="flex items-center justify-between pt-1">
-          <span class="text-[11px] text-cyan-300">{{ zirkySaveStatus }}</span>
+          <span class="text-[11px] text-accent-bright">{{ zirkySaveStatus }}</span>
           <div class="flex items-center gap-2">
             <button
               v-if="zirkyConfig.hasApiKey"
@@ -1386,7 +1466,12 @@
       </div>
 
       <!-- ================= SECTION 4: CLOUD & INTEGRATIONS ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'integrations'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'integrations'"
+        data-setting-section="integrations"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'integrations' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -1621,10 +1706,72 @@
             </button>
           </div>
         </div>
+
+        <!-- Anonymous Telemetry & Crash Reports -->
+        <div class="pt-3 border-t border-slate-800/60">
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+              </div>
+              <span class="z-label font-semibold text-slate-200 text-xs">Anonymous Telemetry &amp; Crash Reports</span>
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <span class="text-xs text-slate-400 font-medium">{{ settings.telemetryEnabled ? 'Enabled' : 'Disabled' }}</span>
+              <input
+                v-model="settings.telemetryEnabled"
+                type="checkbox"
+                class="zircon-check"
+              />
+            </label>
+          </div>
+          <p class="z-label text-slate-400 text-[11px] mb-2.5">
+            Sends anonymous 24h usage heartbeats and scrubbed crash reports to telemetry.zirconmc.net. All OS usernames, passwords, IPs, and tokens are stripped locally before sending, and logs auto-expire after 90 days.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+              @click="toggleSampleTelemetry"
+            >
+              {{ showSampleTelemetry ? 'Hide sample payload' : 'View sample payload' }}
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer disabled:opacity-50"
+              :disabled="deletingTelemetry"
+              @click="deleteMyTelemetry"
+            >
+              {{ deletingTelemetry ? 'Deleting...' : 'Reset & Delete My Data' }}
+            </button>
+            <a
+              href="https://zirconmc.net/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-[11px] text-accent-bright hover:underline ml-auto"
+            >
+              Privacy Policy
+            </a>
+          </div>
+          <pre
+            v-if="showSampleTelemetry"
+            class="mt-2.5 p-2.5 rounded-xl bg-black/40 border border-slate-800/80 text-[11px] text-slate-300 font-mono overflow-x-auto"
+          >{{ sampleTelemetryJson }}</pre>
+          <p v-if="telemetryActionMsg" class="mt-1.5 text-[11px] text-accent-bright">
+            {{ telemetryActionMsg }}
+          </p>
+        </div>
       </div>
 
       <!-- ================= SECTION 5: ADVANCED JAVA & ENGINE ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'java'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'java'"
+        data-setting-section="java"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-4 transition-all"
+        :class="highlightedSection === 'java' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -1788,7 +1935,12 @@
       </div>
 
       <!-- ================= SECTION 6: LAUNCHER DIAGNOSTICS & LOGS ================= -->
-      <div v-show="activeCategory === 'all' || activeCategory === 'diagnostics'" class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-3">
+      <div
+        v-show="activeCategory === 'all' || activeCategory === 'diagnostics'"
+        data-setting-section="diagnostics"
+        class="mb-4 p-4 rounded-2xl bg-well/40 border border-slate-800/80 space-y-3 transition-all"
+        :class="highlightedSection === 'diagnostics' ? 'ring-2 ring-accent shadow-[0_0_20px_var(--color-accent-glow)]' : ''"
+      >
         <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
           <div class="flex items-center gap-2">
             <div class="w-6 h-6 rounded-lg bg-accent/15 border border-accent/40 flex items-center justify-center text-accent-bright shadow-[0_0_12px_var(--color-accent-glow)]">
@@ -2011,6 +2163,8 @@ const settings = ref({
   memoryGb: 4,
   discordRpc: true,
   discordRpcMode: 'public',
+  telemetryEnabled: true,
+  telemetryNoticeDismissed: false,
   gpuPreference: 'dedicated',
   customJvmArgs: '',
   javaPathOverride: '',
@@ -2038,6 +2192,39 @@ const settings = ref({
   colorblindBadges: typeof localStorage !== 'undefined' && localStorage.getItem('zircon_colorblind') === 'true',
   soundCues: typeof localStorage !== 'undefined' && localStorage.getItem('zircon_sound_cues') !== 'false',
 });
+
+const showSampleTelemetry = ref(false);
+const sampleTelemetryJson = ref('');
+const deletingTelemetry = ref(false);
+const telemetryActionMsg = ref('');
+
+async function toggleSampleTelemetry() {
+  showSampleTelemetry.value = !showSampleTelemetry.value;
+  if (showSampleTelemetry.value && !sampleTelemetryJson.value) {
+    try {
+      sampleTelemetryJson.value = await invoke('get_telemetry_sample_payload');
+    } catch {
+      sampleTelemetryJson.value = JSON.stringify({ installId: '<uuid>', version: '0.9.12', os: 'windows', arch: 'x86_64' }, null, 2);
+    }
+  }
+}
+
+async function deleteMyTelemetry() {
+  deletingTelemetry.value = true;
+  telemetryActionMsg.value = '';
+  try {
+    await invoke('delete_telemetry_data');
+    settings.value.telemetryEnabled = false;
+    settings.value.telemetryNoticeDismissed = true;
+    await api.saveSettings(settings.value);
+    sampleTelemetryJson.value = '';
+    telemetryActionMsg.value = 'Your remote telemetry records and local ID have been deleted.';
+  } catch (e) {
+    telemetryActionMsg.value = 'Could not delete remote records: ' + (e?.message || e);
+  } finally {
+    deletingTelemetry.value = false;
+  }
+}
 const sandboxStatus = ref({
   supported: true,
   backend: 'OS Sandbox',
@@ -2069,6 +2256,60 @@ const activeGpuLabel = computed(() => {
 });
 
 const activeCategory = ref('all');
+const settingsSearchQuery = ref('');
+const highlightedSection = ref('');
+let highlightTimeout = null;
+
+const SETTINGS_SEARCH_INDEX = [
+  { id: 'ram', section: 'performance', categoryLabel: 'Performance', title: 'RAM / Memory Allocation', description: 'Adjust gigabytes of memory allocated to Minecraft', keywords: 'ram memory allocation gb heap xmx xms lag stutter crash out of memory' },
+  { id: 'gpu', section: 'performance', categoryLabel: 'Performance', title: 'Graphics Processor & GPU Preference', description: 'Choose Dedicated GPU, Integrated GPU, or System Default', keywords: 'gpu graphics card nvidia amd intel dedicated integrated fps performance lag' },
+  { id: 'display', section: 'display', categoryLabel: 'Display', title: 'Game Window & Resolution', description: 'Fullscreen, window width/height, and display mode', keywords: 'display window resolution width height fullscreen borderless screen monitor' },
+  { id: 'themes', section: 'appearance', categoryLabel: 'Appearance', title: 'Themes, Accent Color & Wallpaper', description: 'Curated themes, background presets, glass effects, and motion', keywords: 'theme color accent wallpaper background glass blur motion dark light' },
+  { id: 'language', section: 'appearance', categoryLabel: 'Appearance', title: 'Language & Localization', description: 'Change launcher interface language', keywords: 'language locale translation english spanish french german' },
+  { id: 'accessibility', section: 'accessibility', categoryLabel: 'Accessibility', title: 'Accessibility & Ergonomics', description: 'OpenDyslexic font, text size, high contrast, and reduced motion', keywords: 'accessibility dyslexia opendyslexic font text scale size contrast reduce motion readability' },
+  { id: 'keybinds', section: 'keybinds', categoryLabel: 'Keybinds', title: 'Keyboard Shortcuts & Keybinds', description: 'Customize launcher and studio keyboard shortcuts', keywords: 'keybind shortcut hotkey keyboard controls' },
+  { id: 'zirky', section: 'zirky', categoryLabel: 'Zirky AI', title: 'Zirky AI Engine & Models', description: 'Enable/disable AI, OpenRouter, Ollama, LM Studio, and API keys', keywords: 'zirky ai assistant llm openrouter ollama lmstudio model api key' },
+  { id: 'integrations', section: 'integrations', categoryLabel: 'Cloud & Discord', title: 'Cloud Sync, OneDrive & Discord Rich Presence', description: 'Backups, cloud sync, and Discord activity status', keywords: 'cloud onedrive backup sync discord rpc rich presence integration' },
+  { id: 'java', section: 'java', categoryLabel: 'Java & Engine', title: 'Java Executable & JVM Arguments', description: 'Custom Java path, garbage collector, and JVM flags', keywords: 'java jdk jre jvm args flags garbage collector aikar engine path' },
+  { id: 'diagnostics', section: 'diagnostics', categoryLabel: 'Diagnostics', title: 'Launcher Diagnostics, Logs & Repair', description: 'View Minecraft logs, filter errors, and run audit/repair', keywords: 'diagnostics logs crash error warning audit repair debug console' },
+];
+
+const settingsSearchResults = computed(() => {
+  const raw = settingsSearchQuery.value.trim().toLowerCase();
+  if (!raw) return [];
+  const tokens = raw.split(/\s+/).filter(Boolean);
+  return SETTINGS_SEARCH_INDEX
+    .map((item) => {
+      const title = item.title.toLowerCase();
+      const desc = item.description.toLowerCase();
+      const kw = item.keywords.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (title.includes(tok)) score += 10;
+        else if (desc.includes(tok)) score += 5;
+        else if (kw.includes(tok)) score += 3;
+      }
+      return { item, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.item);
+});
+
+async function jumpToSettingSection(item) {
+  activeCategory.value = item.section;
+  settingsSearchQuery.value = '';
+  await nextTick();
+  const el = document.querySelector(`[data-setting-section="${item.section}"]`);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  highlightedSection.value = item.section;
+  if (highlightTimeout) clearTimeout(highlightTimeout);
+  highlightTimeout = setTimeout(() => {
+    highlightedSection.value = '';
+  }, 2200);
+}
 const categories = [
   { id: 'all', label: 'All Settings', icon: 'M4 6h16M4 12h16M4 18h16' },
   { id: 'keybinds', label: 'Keybinds', icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4' },

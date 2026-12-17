@@ -1,28 +1,35 @@
 <template>
   <Teleport to="body">
     <template v-if="enabled">
-    <!-- Floating Zirky Launcher Button -->
-    <button
-      type="button"
-      class="zirky-fab"
-      :class="{ 'is-open': open, 'is-hide-mobile-fab': hideMobileFab }"
-      :title="open ? 'Close Zirky Chat (Ctrl+/)' : 'Ask Zirky AI (Ctrl+/)'"
-      aria-label="Toggle Zirky AI Chat"
-      @click="open = !open"
-    >
-      <ZirkyAvatar :state="loading ? 'thinking' : hasAlert ? 'alert' : 'idle'" :size="48" />
-      <span v-if="!open" class="zirky-fab-pill">Ask Zirky</span>
-    </button>
+    <!-- Floating Zirky Launcher Dot/Pill (expands into chat panel) -->
+    <Transition name="zirky-fab">
+      <button
+        v-if="!open"
+        type="button"
+        class="zirky-fab"
+        :class="{ 'is-hide-mobile-fab': hideMobileFab }"
+        title="Ask Zirky AI (Ctrl+/)"
+        aria-label="Open Zirky AI Chat"
+        @click="open = true"
+      >
+        <ZirkyAvatar :state="zirkyState" :size="48" />
+        <span class="zirky-fab-pill">Ask Zirky</span>
+      </button>
+    </Transition>
 
-    <!-- Floating Cyber-Obsidian Chat Panel -->
+    <!-- Floating Cyber-Obsidian Chat Panel (expands from bottom-right dot) -->
     <Transition name="zirky-panel">
       <section v-if="open" class="zirky-chat-panel" role="dialog" aria-label="Zirky AI Assistant">
+        <!-- Single Unified Zirky Avatar: big in empty-state hero, flies up to header corner when active -->
+        <div class="zirky-stage-avatar" :class="{ 'is-hero': isHeroZirky }">
+          <ZirkyAvatar :state="zirkyState" :size="isHeroZirky ? 96 : 38" />
+        </div>
+
         <header class="zirky-chat-header">
-          <div class="zirky-chat-brand">
-            <ZirkyAvatar :state="loading ? 'thinking' : 'idle'" :size="38" />
+          <div class="zirky-chat-brand" :class="{ 'has-corner-avatar': !isHeroZirky }">
             <div>
               <div class="zirky-chat-title">Zirky AI</div>
-              <div class="zirky-chat-context">{{ contextLabel || 'Ready to help' }}</div>
+              <div class="zirky-chat-context">{{ zirkyStatusSubtitle }}</div>
             </div>
           </div>
           <div class="zirky-chat-header-actions">
@@ -48,7 +55,8 @@
             <button
               type="button"
               class="zirky-icon-btn"
-              title="Close (Esc)"
+              title="Minimize to corner (Esc)"
+              aria-label="Minimize Zirky AI Chat"
               @click="open = false"
             >
               ✕
@@ -93,8 +101,7 @@
         </div>
 
         <div ref="scrollEl" class="zirky-chat-messages">
-          <div v-if="!configured && !messages.length" class="zirky-empty-state">
-            <ZirkyAvatar state="sleeping" :size="68" />
+          <div v-if="!configured && !messages.length" class="zirky-empty-state is-hero-padded">
             <p class="zirky-empty-title">Zirky AI isn’t configured yet</p>
             <p class="zirky-empty-sub">
               Add an OpenRouter API key for instant access to Claude, GPT, Gemini, and free models — or run a local model with Ollama or LM Studio.
@@ -124,23 +131,11 @@
             </div>
           </div>
 
-          <div v-else-if="!messages.length" class="zirky-empty-state">
-            <ZirkyAvatar state="idle" :size="68" />
+          <div v-else-if="!messages.length" class="zirky-empty-state is-hero-padded">
             <p class="zirky-empty-title">What can I help you build or fix?</p>
             <p class="zirky-empty-sub">
               I can diagnose crashes, edit configs, manage mods &amp; players, or change your Zircon theme.
             </p>
-            <div class="zirky-quick-grid">
-              <button
-                v-for="prompt in quickPrompts"
-                :key="prompt"
-                type="button"
-                class="zirky-quick-chip"
-                @click="sendPrompt(prompt)"
-              >
-                {{ prompt }}
-              </button>
-            </div>
           </div>
 
           <div
@@ -160,16 +155,89 @@
                 {{ ev.success ? '✓' : '!' }} {{ ev.tool }}
               </span>
             </div>
+            <div v-if="msg.role === 'assistant' && msg.thinking" class="zirky-thinking-box">
+              <details>
+                <summary class="zirky-thinking-summary">
+                  <span>Thinking</span>
+                  <span class="zirky-thinking-len">{{ msg.thinking.length }} chars</span>
+                </summary>
+                <div class="zirky-thinking-content">{{ msg.thinking }}</div>
+              </details>
+            </div>
+            <div v-if="msg.role === 'assistant' && msg.content" class="zirky-output-label">Output</div>
             <div
-              v-if="msg.role === 'assistant'"
+              v-if="msg.role === 'assistant' && msg.content"
               class="zirky-msg-bubble zirky-md-body"
               v-html="formatZirkyMarkdown(msg.content)"
             />
-            <div v-else class="zirky-msg-bubble">{{ msg.content }}</div>
+            <div v-else-if="msg.role === 'user'" class="zirky-msg-bubble">{{ msg.content }}</div>
+
+            <!-- Interactive 1-4 Options Prompt -->
+            <div v-if="msg.role === 'assistant' && msg.options" class="zirky-options-card">
+              <div class="zirky-options-q">{{ msg.options.question }}</div>
+              <div class="zirky-options-grid">
+                <button
+                  v-for="(opt, oIdx) in msg.options.options.slice(0, 4)"
+                  :key="oIdx"
+                  type="button"
+                  class="zirky-option-btn"
+                  :class="{ 'is-chosen': msg.options.chosen === opt.label }"
+                  :disabled="loading || Boolean(msg.options.chosen)"
+                  @click="chooseOption(msg.options, opt)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- High-Impact Tool Approval Gate -->
+            <div v-if="msg.role === 'assistant' && msg.approval" class="zirky-approval-card">
+              <div class="zirky-approval-head">
+                <span class="zirky-approval-badge">Approval Required</span>
+                <code class="zirky-inline-code">{{ msg.approval.tool }}</code>
+              </div>
+              <div class="zirky-approval-summary">{{ msg.approval.summary }}</div>
+              <div v-if="!msg.approval.status || msg.approval.status === 'pending'" class="zirky-approval-actions">
+                <button
+                  type="button"
+                  class="zirky-approve-btn"
+                  :disabled="loading"
+                  @click="handleApprovalDecision(msg.approval, true)"
+                >
+                  Approve &amp; Run
+                </button>
+                <button
+                  type="button"
+                  class="zirky-deny-btn"
+                  :disabled="loading"
+                  @click="handleApprovalDecision(msg.approval, false)"
+                >
+                  Deny
+                </button>
+              </div>
+              <div v-else class="zirky-approval-resolved" :class="msg.approval.status === 'approved' ? 'is-ok' : 'is-denied'">
+                {{ msg.approval.status === 'approved' ? '✓ Approved' : '✕ Denied' }}
+              </div>
+            </div>
           </div>
 
-          <div v-if="loading && !streamingStarted" class="zirky-msg is-assistant">
-            <div class="zirky-msg-bubble is-thinking">Thinking &amp; running tools...</div>
+          <div v-if="loading" class="zirky-msg is-assistant">
+            <div class="zirky-msg-bubble is-thinking">
+              <span class="zirky-throbber" aria-hidden="true">
+                <span class="zirky-throbber-dot" />
+                <span class="zirky-throbber-dot" />
+                <span class="zirky-throbber-dot" />
+              </span>
+              <span>
+                {{
+                  activePhase === 'tools'
+                    ? 'Running tools...'
+                    : activePhase === 'output'
+                      ? 'Streaming output...'
+                      : 'Thinking...'
+                }}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -197,7 +265,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import ZirkyAvatar from './ZirkyAvatar.vue';
 
 export interface ZirkyWidgetToolEvent {
@@ -206,20 +274,54 @@ export interface ZirkyWidgetToolEvent {
   summary: string;
 }
 
+export interface ZirkyOptionItem {
+  label: string;
+  value: string;
+}
+
+export interface ZirkyOptionsPrompt {
+  question: string;
+  options: ZirkyOptionItem[];
+  chosen?: string;
+}
+
+export interface ZirkyPendingApproval {
+  id: string;
+  tool: string;
+  summary: string;
+  arguments: Record<string, unknown>;
+  status?: 'pending' | 'approved' | 'denied';
+}
+
+export interface ZirkyApprovedCall {
+  tool: string;
+  arguments: Record<string, unknown>;
+}
+
 export interface ZirkyWidgetMessage {
   role: 'user' | 'assistant';
   content: string;
+  thinking?: string;
   toolEvents?: ZirkyWidgetToolEvent[];
+  options?: ZirkyOptionsPrompt;
+  approval?: ZirkyPendingApproval;
 }
 
 export interface ZirkyWidgetResult {
   reply: string;
   toolEvents?: ZirkyWidgetToolEvent[];
+  pendingOptions?: ZirkyOptionsPrompt;
+  pendingApproval?: ZirkyPendingApproval;
 }
 
 export interface ZirkyStreamCallbacks {
+  approvedCalls?: ZirkyApprovedCall[];
   onToken?: (chunk: string) => void;
+  onThinking?: (chunk: string) => void;
+  onPhase?: (phase: 'thinking' | 'tools' | 'output') => void;
   onToolEvent?: (ev: ZirkyWidgetToolEvent) => void;
+  onOptions?: (prompt: ZirkyOptionsPrompt) => void;
+  onApproval?: (approval: ZirkyPendingApproval) => void;
 }
 
 export interface ZirkyChatSession {
@@ -267,11 +369,44 @@ const emit = defineEmits<{
 const open = ref(false);
 const showHistory = ref(false);
 const loading = ref(false);
-const streamingStarted = ref(false);
+const activePhase = ref<'thinking' | 'tools' | 'output'>('thinking');
 const draft = ref('');
 const messages = ref<ZirkyWidgetMessage[]>([]);
 const scrollEl = ref<HTMLElement | null>(null);
 const currentSessionId = ref<string>(createSessionId());
+const celebrating = ref(false);
+const lastTurnHadError = ref(false);
+let celebrateTimer: ReturnType<typeof setTimeout> | null = null;
+
+const isHeroZirky = computed(() => !messages.value.length && !showHistory.value);
+
+const zirkyState = computed<'idle' | 'thinking' | 'alert' | 'celebrating' | 'sleeping'>(() => {
+  if (!props.configured) return 'sleeping';
+  if (loading.value) return 'thinking';
+  if (props.hasAlert || lastTurnHadError.value) return 'alert';
+  if (celebrating.value) return 'celebrating';
+  return 'idle';
+});
+
+const zirkyStatusSubtitle = computed(() => {
+  if (!props.configured) return 'Setup required';
+  if (loading.value) {
+    if (activePhase.value === 'tools') return 'Running tools...';
+    if (activePhase.value === 'output') return 'Writing response...';
+    return 'Thinking...';
+  }
+  if (props.hasAlert || lastTurnHadError.value) return 'Attention needed';
+  if (celebrating.value) return 'All set!';
+  return props.contextLabel || 'Ready to help';
+});
+
+function triggerCelebration() {
+  celebrating.value = true;
+  if (celebrateTimer) clearTimeout(celebrateTimer);
+  celebrateTimer = setTimeout(() => {
+    celebrating.value = false;
+  }, 2800);
+}
 
 function createSessionId(): string {
   return `z_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -404,6 +539,8 @@ function clearChat() {
   messages.value = [];
   currentSessionId.value = createSessionId();
   showHistory.value = false;
+  lastTurnHadError.value = false;
+  celebrating.value = false;
 }
 
 function sendPrompt(text: string) {
@@ -411,19 +548,51 @@ function sendPrompt(text: string) {
   submitInput();
 }
 
+function chooseOption(prompt: ZirkyOptionsPrompt, opt: ZirkyOptionItem) {
+  if (loading.value || prompt.chosen) return;
+  prompt.chosen = opt.label;
+  draft.value = opt.value;
+  void submitInput();
+}
+
+function handleApprovalDecision(approval: ZirkyPendingApproval, approved: boolean) {
+  if (loading.value) return;
+  approval.status = approved ? 'approved' : 'denied';
+  if (approved) {
+    void submitWithText(
+      `Approved: run ${approval.tool}.`,
+      [{ tool: approval.tool, arguments: approval.arguments }]
+    );
+  } else {
+    void submitWithText('I denied that action. Please suggest a safer alternative or ask how to proceed.');
+  }
+}
+
 async function submitInput() {
   const text = draft.value.trim();
   if (!text || loading.value) return;
   draft.value = '';
+  await submitWithText(text);
+}
+
+async function submitWithText(text: string, approvedCalls?: ZirkyApprovedCall[]) {
+  if (!text || loading.value) return;
   messages.value.push({ role: 'user', content: text });
   await scrollToBottom();
 
   loading.value = true;
-  streamingStarted.value = false;
+  activePhase.value = 'thinking';
+  lastTurnHadError.value = false;
+  celebrating.value = false;
+  if (celebrateTimer) {
+    clearTimeout(celebrateTimer);
+    celebrateTimer = null;
+  }
+  let turnErrored = false;
   let assistantIdx: number | null = null;
   const ensureAssistantMessage = () => {
     if (assistantIdx === null) {
-      messages.value.push({ role: 'assistant', content: '', toolEvents: [] });
+      messages.value.push({ role: 'assistant', content: '', thinking: '', toolEvents: [] });
       assistantIdx = messages.value.length - 1;
     }
     return messages.value[assistantIdx];
@@ -432,35 +601,71 @@ async function submitInput() {
   try {
     const history = messages.value.map((m) => ({ role: m.role, content: m.content }));
     const res = await props.onSend(history, {
+      approvedCalls,
       onToken: (chunk: string) => {
         if (!chunk) return;
-        streamingStarted.value = true;
+        activePhase.value = 'output';
         const target = ensureAssistantMessage();
         target.content += chunk;
         void scrollToBottom();
       },
+      onThinking: (chunk: string) => {
+        if (!chunk) return;
+        activePhase.value = 'thinking';
+        const target = ensureAssistantMessage();
+        target.thinking = (target.thinking || '') + chunk;
+        void scrollToBottom();
+      },
+      onPhase: (phase) => {
+        activePhase.value = phase;
+      },
       onToolEvent: (ev: ZirkyWidgetToolEvent) => {
+        activePhase.value = 'tools';
         const target = ensureAssistantMessage();
         target.toolEvents = [...(target.toolEvents || []), ev];
+        void scrollToBottom();
+      },
+      onOptions: (prompt) => {
+        const target = ensureAssistantMessage();
+        target.options = prompt;
+        void scrollToBottom();
+      },
+      onApproval: (approval) => {
+        const target = ensureAssistantMessage();
+        target.approval = { ...approval, status: 'pending' };
         void scrollToBottom();
       },
     });
     if (assistantIdx !== null) {
       const target = messages.value[assistantIdx];
-      if (!target.content.trim()) {
+      if (!target.content.trim() && !target.options && !target.approval) {
         target.content = res.reply || 'Done.';
       }
       if (res.toolEvents?.length && !target.toolEvents?.length) {
         target.toolEvents = res.toolEvents;
       }
+      if (res.pendingOptions && !target.options) {
+        target.options = res.pendingOptions;
+      }
+      if (res.pendingApproval && !target.approval) {
+        target.approval = { ...res.pendingApproval, status: 'pending' };
+      }
     } else {
       messages.value.push({
         role: 'assistant',
-        content: res.reply || 'Done.',
+        content: res.reply || (res.pendingOptions || res.pendingApproval ? '' : 'Done.'),
         toolEvents: res.toolEvents,
+        options: res.pendingOptions,
+        approval: res.pendingApproval ? { ...res.pendingApproval, status: 'pending' } : undefined,
       });
     }
+    const finalMsg = assistantIdx !== null ? messages.value[assistantIdx] : messages.value[messages.value.length - 1];
+    const hasFailedTool = Boolean(finalMsg?.toolEvents?.some((ev) => !ev.success));
+    if (hasFailedTool || (finalMsg?.content || '').trim().startsWith('Error:')) {
+      turnErrored = true;
+    }
   } catch (e) {
+    turnErrored = true;
     if (assistantIdx !== null && !messages.value[assistantIdx].content.trim()) {
       messages.value[assistantIdx].content = `Error: ${e instanceof Error ? e.message : String(e)}`;
     } else {
@@ -471,7 +676,11 @@ async function submitInput() {
     }
   } finally {
     loading.value = false;
-    streamingStarted.value = false;
+    activePhase.value = 'thinking';
+    lastTurnHadError.value = turnErrored;
+    if (!turnErrored) {
+      triggerCelebration();
+    }
     await persistCurrentSession();
     await scrollToBottom();
   }
@@ -505,6 +714,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('zircon:zirky-diagnose', onZirkyDiagnoseEvent);
   window.removeEventListener('zircon:zirky-toggle', onZirkyToggleEvent);
+  if (celebrateTimer) clearTimeout(celebrateTimer);
 });
 </script>
 
@@ -547,10 +757,10 @@ onUnmounted(() => {
 .zirky-chat-panel {
   position: fixed;
   right: 20px;
-  bottom: 84px;
+  bottom: 20px;
   z-index: 60;
   width: min(410px, calc(100vw - 24px));
-  height: min(560px, calc(100vh - 110px));
+  height: min(560px, calc(100vh - 40px));
   display: flex;
   flex-direction: column;
   border-radius: 18px;
@@ -559,12 +769,39 @@ onUnmounted(() => {
   border: 1px solid rgba(71, 210, 201, 0.35);
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
   overflow: hidden;
+  transform-origin: bottom right;
+}
+
+.zirky-stage-avatar {
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  z-index: 10;
+  transform: translateX(0);
+  pointer-events: none;
+  transition:
+    top 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zirky-stage-avatar.is-hero {
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.zirky-stage-avatar :deep(.zirky-avatar-wrap) {
+  transition:
+    width 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .zirky-chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 60px;
   padding: 12px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.02);
@@ -574,6 +811,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-left: 0;
+  transition: padding-left 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zirky-chat-brand.has-corner-avatar {
+  padding-left: 48px;
 }
 
 .zirky-chat-title {
@@ -625,6 +868,10 @@ onUnmounted(() => {
   text-align: center;
   gap: 8px;
   padding: 12px;
+}
+
+.zirky-empty-state.is-hero-padded {
+  padding-top: 108px;
 }
 
 .zirky-empty-title {
@@ -819,8 +1066,215 @@ onUnmounted(() => {
 }
 
 .zirky-msg-bubble.is-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--color-accent-bright, #6ef3eb);
-  font-style: italic;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.zirky-throbber {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.zirky-throbber-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-accent-bright, #6ef3eb);
+  animation: zirkyThrob 1.1s ease-in-out infinite;
+}
+
+.zirky-throbber-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.zirky-throbber-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes zirkyThrob {
+  0%, 80%, 100% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.zirky-output-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-left: 2px;
+}
+
+.zirky-thinking-box {
+  border-radius: 10px;
+  border: 1px solid rgba(110, 243, 235, 0.2);
+  background: rgba(15, 23, 34, 0.65);
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.zirky-thinking-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-accent-bright, #6ef3eb);
+  user-select: none;
+}
+
+.zirky-thinking-len {
+  font-family: ui-monospace, monospace;
+  font-weight: 500;
+  color: #64748b;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.zirky-thinking-content {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 150px;
+  overflow-y: auto;
+  line-height: 1.4;
+}
+
+.zirky-options-card,
+.zirky-approval-card {
+  border-radius: 12px;
+  border: 1px solid rgba(110, 243, 235, 0.25);
+  background: rgba(11, 18, 28, 0.85);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zirky-options-q {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.zirky-options-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zirky-option-btn {
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.zirky-option-btn:hover:not(:disabled),
+.zirky-option-btn.is-chosen {
+  border-color: var(--color-accent, #47d2c9);
+  background: rgba(71, 210, 201, 0.18);
+  color: #ffffff;
+}
+
+.zirky-option-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.zirky-approval-card {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(24, 18, 10, 0.75);
+}
+
+.zirky-approval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zirky-approval-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #fbbf24;
+}
+
+.zirky-approval-summary {
+  font-size: 0.78rem;
+  color: #f8fafc;
+  line-height: 1.4;
+}
+
+.zirky-approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zirky-approve-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.zirky-approve-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.35);
+}
+
+.zirky-deny-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zirky-approval-resolved {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.zirky-approval-resolved.is-ok {
+  color: #6ee7b7;
+}
+
+.zirky-approval-resolved.is-denied {
+  color: #fda4af;
 }
 
 .zirky-icon-btn.is-active {
@@ -970,15 +1424,26 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
+.zirky-fab-enter-active,
+.zirky-fab-leave-active {
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zirky-fab-enter-from,
+.zirky-fab-leave-to {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
 .zirky-panel-enter-active,
 .zirky-panel-leave-active {
-  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .zirky-panel-enter-from,
 .zirky-panel-leave-to {
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
+  transform: translate(12px, 12px) scale(0.28);
 }
 
 @media (max-width: 767px) {

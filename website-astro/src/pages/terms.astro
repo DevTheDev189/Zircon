@@ -1,0 +1,57 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadLocaleDict } from '../lib/i18n';
+
+const dict = loadLocaleDict('en');
+---
+
+<BaseLayout
+  locale="en"
+  activePage="docs"
+  dict={dict}
+  title="Terms of Service & EULA — Zircon"
+  description="Terms of Service, software license, and Mojang/Microsoft non-affiliation notice for Zircon."
+>
+  <section class="py-14 sm:py-20">
+    <div class="z-container max-w-3xl">
+      <div class="z-card rounded-2xl p-6 sm:p-10 space-y-6 text-slate-300 text-sm leading-relaxed">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-widest text-[var(--color-accent)]">Terms of Service</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Zircon Terms &amp; EULA</h1>
+          <p class="text-xs text-slate-400 mt-1">Last updated: December 2026</p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">1. Software License</h2>
+          <p>
+            Zircon Launcher and Zircon Server are provided under the terms of their repository license.
+            You are responsible for ensuring you own a valid Minecraft: Java Edition license when authenticating via Microsoft OAuth,
+            and for complying with the Mojang Studios EULA when hosting Minecraft servers.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">2. Mojang / Microsoft Non-Affiliation</h2>
+          <p>
+            Zircon is an independent open-source project. <strong>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</strong>
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">3. Disclaimer &amp; Limitation of Liability</h2>
+          <p>
+            Zircon is provided &ldquo;AS IS&rdquo; without warranties of any kind. Always maintain backups of your worlds and server configurations.
+            To the maximum extent permitted by law, the Zircon maintainers are not liable for data loss, server downtime, or third-party mod issues.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="text-base font-bold text-white">4. Privacy</h2>
+          <p>
+            Your use of optional telemetry is governed by our <a href="/privacy" class="text-[var(--color-accent-bright)] hover:underline">Privacy Policy</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
