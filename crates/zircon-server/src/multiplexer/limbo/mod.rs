@@ -153,6 +153,138 @@ pub fn protocol_spec(protocol_version: i32) -> Option<LimboProtocolSpec> {
             play_transfer: 0x7A,
             new_player_position_layout: true,
         }),
+        770 => Some(LimboProtocolSpec {
+            protocol_version: 770,
+            label: "1.21.5",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x2B,
+            play_game_event: 0x22,
+            play_initialize_border: 0x25,
+            play_keep_alive: 0x26,
+            play_chunk_with_light: 0x27,
+            play_abilities: 0x39,
+            play_player_position: 0x41,
+            play_set_chunk_center: 0x57,
+            play_set_action_bar: 0x50,
+            play_transfer: 0x7A,
+            new_player_position_layout: true,
+        }),
+        771 => Some(LimboProtocolSpec {
+            protocol_version: 771,
+            label: "1.21.6",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x2B,
+            play_game_event: 0x22,
+            play_initialize_border: 0x25,
+            play_keep_alive: 0x26,
+            play_chunk_with_light: 0x27,
+            play_abilities: 0x39,
+            play_player_position: 0x41,
+            play_set_chunk_center: 0x57,
+            play_set_action_bar: 0x50,
+            play_transfer: 0x7A,
+            new_player_position_layout: true,
+        }),
+        772 => Some(LimboProtocolSpec {
+            protocol_version: 772,
+            label: "1.21.7/1.21.8",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x2B,
+            play_game_event: 0x22,
+            play_initialize_border: 0x25,
+            play_keep_alive: 0x26,
+            play_chunk_with_light: 0x27,
+            play_abilities: 0x39,
+            play_player_position: 0x41,
+            play_set_chunk_center: 0x57,
+            play_set_action_bar: 0x50,
+            play_transfer: 0x7A,
+            new_player_position_layout: true,
+        }),
+        773 => Some(LimboProtocolSpec {
+            protocol_version: 773,
+            label: "1.21.9/1.21.10",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x30,
+            play_game_event: 0x26,
+            play_initialize_border: 0x2A,
+            play_keep_alive: 0x2B,
+            play_chunk_with_light: 0x2C,
+            play_abilities: 0x3E,
+            play_player_position: 0x46,
+            play_set_chunk_center: 0x5C,
+            play_set_action_bar: 0x55,
+            play_transfer: 0x7F,
+            new_player_position_layout: true,
+        }),
+        774 => Some(LimboProtocolSpec {
+            protocol_version: 774,
+            label: "1.21.11",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x30,
+            play_game_event: 0x26,
+            play_initialize_border: 0x2A,
+            play_keep_alive: 0x2B,
+            play_chunk_with_light: 0x2C,
+            play_abilities: 0x3E,
+            play_player_position: 0x46,
+            play_set_chunk_center: 0x5C,
+            play_set_action_bar: 0x55,
+            play_transfer: 0x7F,
+            new_player_position_layout: true,
+        }),
+        775 => Some(LimboProtocolSpec {
+            protocol_version: 775,
+            label: "26.1.x",
+            cfg_finish: 0x03,
+            cfg_keep_alive: 0x04,
+            cfg_registry_data: 0x07,
+            cfg_known_packs: 0x0E,
+            cfg_transfer: 0x0B,
+            sb_cfg_finish_ack: 0x03,
+            sb_cfg_keep_alive: 0x04,
+            play_login: 0x31,
+            play_game_event: 0x26,
+            play_initialize_border: 0x2B,
+            play_keep_alive: 0x2C,
+            play_chunk_with_light: 0x2D,
+            play_abilities: 0x40,
+            play_player_position: 0x48,
+            play_set_chunk_center: 0x5E,
+            play_set_action_bar: 0x57,
+            play_transfer: 0x81,
+            new_player_position_layout: true,
+        }),
         _ => None,
     }
 }
@@ -586,11 +718,15 @@ pub fn build_void_chunk_packet(spec: LimboProtocolSpec) -> Vec<u8> {
     p.extend_from_slice(&0_i32.to_be_bytes()); // chunk X = 0
     p.extend_from_slice(&0_i32.to_be_bytes()); // chunk Z = 0
 
-    // Empty heightmaps compound
-    let mut heightmaps = Vec::new();
-    nbt_start_compound(&mut heightmaps);
-    nbt_end(&mut heightmaps);
-    p.extend_from_slice(&heightmaps);
+    // Empty heightmaps: VarInt-prefixed array in 1.21.5+ (770+), anonymous NBT in 1.20.5–1.21.4 (766–769)
+    if spec.protocol_version >= 770 {
+        write_varint(&mut p, 0);
+    } else {
+        let mut heightmaps = Vec::new();
+        nbt_start_compound(&mut heightmaps);
+        nbt_end(&mut heightmaps);
+        p.extend_from_slice(&heightmaps);
+    }
 
     // Chunk section payload
     write_varint(&mut p, chunk_data.len() as i32);
@@ -834,17 +970,19 @@ mod tests {
     #[test]
     fn test_protocol_support_table() {
         use crate::multiplexer::varint::read_varint;
-        assert!(is_supported_protocol(766));
-        assert!(is_supported_protocol(767));
-        assert!(is_supported_protocol(768));
-        assert!(is_supported_protocol(769));
+        for proto in 766..=775 {
+            assert!(is_supported_protocol(proto), "expected proto {proto} supported");
+            let spec = protocol_spec(proto).unwrap();
+            let wb = build_world_border_packet(spec);
+            let (len, off) = read_varint(&wb, 0).unwrap();
+            assert_eq!(wb.len() - off, len as usize);
+            let (pid, _) = read_varint(&wb, off).unwrap();
+            assert_eq!(pid, spec.play_initialize_border);
+            let chk = build_void_chunk_packet(spec);
+            let (clen, coff) = read_varint(&chk, 0).unwrap();
+            assert_eq!(chk.len() - coff, clen as usize);
+        }
         assert!(!is_supported_protocol(765)); // 1.20.4 has no transfer packet
-        let spec = protocol_spec(769).unwrap();
-        let wb = build_world_border_packet(spec);
-        let (len, off) = read_varint(&wb, 0).unwrap();
-        assert_eq!(wb.len() - off, len as usize);
-        let (pid, _) = read_varint(&wb, off).unwrap();
-        assert_eq!(pid, spec.play_initialize_border);
     }
 
     #[test]

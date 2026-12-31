@@ -1,6 +1,5 @@
 //! Generated directly from `Zircon-Void/void.nbt` with exact block state IDs
-//! for every supported transfer-capable Minecraft protocol: 766 (1.20.5/1.20.6),
-//! 767 (1.21/1.21.1), 768 (1.21.2/1.21.3), and 769 (1.21.4).
+//! for Minecraft protocols 766–775 (1.20.5 through 26.1.x).
 
 #![allow(dead_code)]
 
@@ -22,75 +21,87 @@ pub const VOID_SPAWN_Z: f64 = 8.5;
 #[derive(Debug, Clone, Copy)]
 pub struct VoidPaletteEntry {
     pub name: &'static str,
-    pub state_id_766: i32, // 1.20.5 / 1.20.6
-    pub state_id_767: i32, // 1.21 / 1.21.1
-    pub state_id_768: i32, // 1.21.2 / 1.21.3
-    pub state_id_769: i32, // 1.21.4
+    pub s766: i32, // 1.20.5 / 1.20.6
+    pub s767: i32, // 1.21 / 1.21.1
+    pub s768: i32, // 1.21.2 / 1.21.3
+    pub s769: i32, // 1.21.4
+    pub s770: i32, // 1.21.5
+    pub s771: i32, // 1.21.6
+    pub s772: i32, // 1.21.7 / 1.21.8
+    pub s773: i32, // 1.21.9 / 1.21.10
+    pub s774: i32, // 1.21.11
+    pub s775: i32, // 26.1.x
 }
 
 impl VoidPaletteEntry {
     pub const fn state_id_for(self, protocol_version: i32) -> i32 {
         match protocol_version {
-            766 => self.state_id_766,
-            767 => self.state_id_767,
-            768 => self.state_id_768,
-            _ => self.state_id_769,
+            766 => self.s766,
+            767 => self.s767,
+            768 => self.s768,
+            769 => self.s769,
+            770 => self.s770,
+            771 => self.s771,
+            772 => self.s772,
+            773 => self.s773,
+            774 => self.s774,
+            _ => self.s775,
         }
     }
 }
 
 pub const VOID_PALETTE: &[VoidPaletteEntry] = &[
-    VoidPaletteEntry { name: "minecraft:stone", state_id_766: 1, state_id_767: 1, state_id_768: 1, state_id_769: 1 }, // 0
-    VoidPaletteEntry { name: "minecraft:light_blue_wool", state_id_766: 2050, state_id_767: 2050, state_id_768: 2093, state_id_769: 2093 }, // 1
-    VoidPaletteEntry { name: "minecraft:grass_block", state_id_766: 9, state_id_767: 9, state_id_768: 9, state_id_769: 9 }, // 2
-    VoidPaletteEntry { name: "minecraft:sand", state_id_766: 112, state_id_767: 112, state_id_768: 118, state_id_769: 118 }, // 3
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13497, state_id_767: 13497, state_id_768: 13966, state_id_769: 14510 }, // 4
-    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", state_id_766: 4693, state_id_767: 4693, state_id_768: 4777, state_id_769: 4780 }, // 5
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13453, state_id_767: 13453, state_id_768: 13922, state_id_769: 14466 }, // 6
-    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", state_id_766: 7120, state_id_767: 7120, state_id_768: 7350, state_id_769: 7481 }, // 7
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13457, state_id_767: 13457, state_id_768: 13926, state_id_769: 14470 }, // 8
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13459, state_id_767: 13459, state_id_768: 13928, state_id_769: 14472 }, // 9
-    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", state_id_766: 4759, state_id_767: 4759, state_id_768: 4843, state_id_769: 4846 }, // 10
-    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", state_id_766: 4733, state_id_767: 4733, state_id_768: 4817, state_id_769: 4820 }, // 11
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13473, state_id_767: 13473, state_id_768: 13942, state_id_769: 14486 }, // 12
-    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", state_id_766: 7140, state_id_767: 7140, state_id_768: 7370, state_id_769: 7501 }, // 13
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13513, state_id_767: 13513, state_id_768: 13982, state_id_769: 14526 }, // 14
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13493, state_id_767: 13493, state_id_768: 13962, state_id_769: 14506 }, // 15
-    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", state_id_766: 7160, state_id_767: 7160, state_id_768: 7390, state_id_769: 7521 }, // 16
-    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", state_id_766: 4753, state_id_767: 4753, state_id_768: 4837, state_id_769: 4840 }, // 17
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13833, state_id_767: 13833, state_id_768: 14302, state_id_769: 14846 }, // 18
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13773, state_id_767: 13773, state_id_768: 14242, state_id_769: 14786 }, // 19
-    VoidPaletteEntry { name: "minecraft:iron_ore", state_id_766: 125, state_id_767: 125, state_id_768: 131, state_id_769: 131 }, // 20
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13797, state_id_767: 13797, state_id_768: 14266, state_id_769: 14810 }, // 21
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13499, state_id_767: 13499, state_id_768: 13968, state_id_769: 14512 }, // 22
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13479, state_id_767: 13479, state_id_768: 13948, state_id_769: 14492 }, // 23
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13837, state_id_767: 13837, state_id_768: 14306, state_id_769: 14850 }, // 24
-    VoidPaletteEntry { name: "minecraft:water", state_id_766: 80, state_id_767: 80, state_id_768: 86, state_id_769: 86 }, // 25
-    VoidPaletteEntry { name: "minecraft:fire_coral", state_id_766: 12829, state_id_767: 12829, state_id_768: 13298, state_id_769: 13842 }, // 26
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13477, state_id_767: 13477, state_id_768: 13946, state_id_769: 14490 }, // 27
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13793, state_id_767: 13793, state_id_768: 14262, state_id_769: 14806 }, // 28
-    VoidPaletteEntry { name: "minecraft:stone_stairs", state_id_766: 13517, state_id_767: 13517, state_id_768: 13986, state_id_769: 14530 }, // 29
-    VoidPaletteEntry { name: "minecraft:tube_coral", state_id_766: 12823, state_id_767: 12823, state_id_768: 13292, state_id_769: 13836 }, // 30
-    VoidPaletteEntry { name: "minecraft:kelp_plant", state_id_766: 12786, state_id_767: 12786, state_id_768: 13255, state_id_769: 13799 }, // 31
-    VoidPaletteEntry { name: "minecraft:brain_coral_fan", state_id_766: 12845, state_id_767: 12845, state_id_768: 13314, state_id_769: 13858 }, // 32
-    VoidPaletteEntry { name: "minecraft:redstone_ore", state_id_766: 5735, state_id_767: 5735, state_id_768: 5901, state_id_769: 5904 }, // 33
-    VoidPaletteEntry { name: "minecraft:andesite_slab", state_id_766: 14139, state_id_767: 14139, state_id_768: 14608, state_id_769: 15152 }, // 34
-    VoidPaletteEntry { name: "minecraft:stone_slab", state_id_766: 11225, state_id_767: 11225, state_id_768: 11566, state_id_769: 12110 }, // 35
-    VoidPaletteEntry { name: "minecraft:cobblestone_slab", state_id_766: 11255, state_id_767: 11255, state_id_768: 11596, state_id_769: 12140 }, // 36
-    VoidPaletteEntry { name: "minecraft:andesite", state_id_766: 6, state_id_767: 6, state_id_768: 6, state_id_769: 6 }, // 37
-    VoidPaletteEntry { name: "minecraft:cactus", state_id_766: 5782, state_id_767: 5782, state_id_768: 5948, state_id_769: 5951 }, // 38
-    VoidPaletteEntry { name: "minecraft:cornflower", state_id_766: 2086, state_id_767: 2086, state_id_768: 2129, state_id_769: 2129 }, // 39
-    VoidPaletteEntry { name: "minecraft:oxeye_daisy", state_id_766: 2085, state_id_767: 2085, state_id_768: 2128, state_id_769: 2128 }, // 40
-    VoidPaletteEntry { name: "minecraft:dandelion", state_id_766: 2075, state_id_767: 2075, state_id_768: 2118, state_id_769: 2118 }, // 41
-    VoidPaletteEntry { name: "minecraft:cobblestone", state_id_766: 14, state_id_767: 14, state_id_768: 14, state_id_769: 14 }, // 42
-    VoidPaletteEntry { name: "minecraft:allium", state_id_766: 2079, state_id_767: 2079, state_id_768: 2122, state_id_769: 2122 }, // 43
-    VoidPaletteEntry { name: "minecraft:oak_log", state_id_766: 131, state_id_767: 131, state_id_768: 137, state_id_769: 137 }, // 44
-    VoidPaletteEntry { name: "minecraft:rose_bush", state_id_766: 10752, state_id_767: 10752, state_id_768: 11087, state_id_769: 11631 }, // 45
-    VoidPaletteEntry { name: "minecraft:diamond_ore", state_id_766: 4274, state_id_767: 4274, state_id_768: 4326, state_id_769: 4329 }, // 46
-    VoidPaletteEntry { name: "minecraft:andesite_stairs", state_id_766: 13813, state_id_767: 13813, state_id_768: 14282, state_id_769: 14826 }, // 47
-    VoidPaletteEntry { name: "minecraft:cactus_flower", state_id_766: 0, state_id_767: 0, state_id_768: 0, state_id_769: 0 }, // 48
-    VoidPaletteEntry { name: "minecraft:oak_leaves", state_id_766: 264, state_id_767: 264, state_id_768: 279, state_id_769: 279 }, // 49
-    VoidPaletteEntry { name: "minecraft:coal_ore", state_id_766: 127, state_id_767: 127, state_id_768: 133, state_id_769: 133 }, // 50
+    VoidPaletteEntry { name: "minecraft:stone", s766: 1, s767: 1, s768: 1, s769: 1, s770: 1, s771: 1, s772: 1, s773: 1, s774: 1, s775: 1 }, // 0
+    VoidPaletteEntry { name: "minecraft:light_blue_wool", s766: 2050, s767: 2050, s768: 2093, s769: 2093, s770: 2096, s771: 2096, s772: 2096, s773: 2096, s774: 2096, s775: 2296 }, // 1
+    VoidPaletteEntry { name: "minecraft:grass_block", s766: 9, s767: 9, s768: 9, s769: 9, s770: 9, s771: 9, s772: 9, s773: 9, s774: 9, s775: 9 }, // 2
+    VoidPaletteEntry { name: "minecraft:sand", s766: 112, s767: 112, s768: 118, s769: 118, s770: 118, s771: 118, s772: 118, s773: 118, s774: 118, s775: 118 }, // 3
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13497, s767: 13497, s768: 13966, s769: 14510, s770: 14520, s771: 14552, s772: 14552, s773: 15629, s774: 15629, s775: 15831 }, // 4
+    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", s766: 4693, s767: 4693, s768: 4777, s769: 4780, s770: 4789, s771: 4789, s772: 4789, s773: 5557, s774: 5557, s775: 5758 }, // 5
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13453, s767: 13453, s768: 13922, s769: 14466, s770: 14476, s771: 14508, s772: 14508, s773: 15585, s774: 15585, s775: 15787 }, // 6
+    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", s766: 7120, s767: 7120, s768: 7350, s769: 7481, s770: 7491, s771: 7491, s772: 7491, s773: 8568, s774: 8568, s775: 8769 }, // 7
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13457, s767: 13457, s768: 13926, s769: 14470, s770: 14480, s771: 14512, s772: 14512, s773: 15589, s774: 15589, s775: 15791 }, // 8
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13459, s767: 13459, s768: 13928, s769: 14472, s770: 14482, s771: 14514, s772: 14514, s773: 15591, s774: 15591, s775: 15793 }, // 9
+    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", s766: 4759, s767: 4759, s768: 4843, s769: 4846, s770: 4855, s771: 4855, s772: 4855, s773: 5623, s774: 5623, s775: 5824 }, // 10
+    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", s766: 4733, s767: 4733, s768: 4817, s769: 4820, s770: 4829, s771: 4829, s772: 4829, s773: 5597, s774: 5597, s775: 5798 }, // 11
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13473, s767: 13473, s768: 13942, s769: 14486, s770: 14496, s771: 14528, s772: 14528, s773: 15605, s774: 15605, s775: 15807 }, // 12
+    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", s766: 7140, s767: 7140, s768: 7370, s769: 7501, s770: 7511, s771: 7511, s772: 7511, s773: 8588, s774: 8588, s775: 8789 }, // 13
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13513, s767: 13513, s768: 13982, s769: 14526, s770: 14536, s771: 14568, s772: 14568, s773: 15645, s774: 15645, s775: 15847 }, // 14
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13493, s767: 13493, s768: 13962, s769: 14506, s770: 14516, s771: 14548, s772: 14548, s773: 15625, s774: 15625, s775: 15827 }, // 15
+    VoidPaletteEntry { name: "minecraft:stone_brick_stairs", s766: 7160, s767: 7160, s768: 7390, s769: 7521, s770: 7531, s771: 7531, s772: 7531, s773: 8608, s774: 8608, s775: 8809 }, // 16
+    VoidPaletteEntry { name: "minecraft:cobblestone_stairs", s766: 4753, s767: 4753, s768: 4837, s769: 4840, s770: 4849, s771: 4849, s772: 4849, s773: 5617, s774: 5617, s775: 5818 }, // 17
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13833, s767: 13833, s768: 14302, s769: 14846, s770: 14856, s771: 14888, s772: 14888, s773: 15965, s774: 15965, s775: 16167 }, // 18
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13773, s767: 13773, s768: 14242, s769: 14786, s770: 14796, s771: 14828, s772: 14828, s773: 15905, s774: 15905, s775: 16107 }, // 19
+    VoidPaletteEntry { name: "minecraft:iron_ore", s766: 125, s767: 125, s768: 131, s769: 131, s770: 131, s771: 131, s772: 131, s773: 131, s774: 131, s775: 131 }, // 20
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13797, s767: 13797, s768: 14266, s769: 14810, s770: 14820, s771: 14852, s772: 14852, s773: 15929, s774: 15929, s775: 16131 }, // 21
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13499, s767: 13499, s768: 13968, s769: 14512, s770: 14522, s771: 14554, s772: 14554, s773: 15631, s774: 15631, s775: 15833 }, // 22
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13479, s767: 13479, s768: 13948, s769: 14492, s770: 14502, s771: 14534, s772: 14534, s773: 15611, s774: 15611, s775: 15813 }, // 23
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13837, s767: 13837, s768: 14306, s769: 14850, s770: 14860, s771: 14892, s772: 14892, s773: 15969, s774: 15969, s775: 16171 }, // 24
+    VoidPaletteEntry { name: "minecraft:water", s766: 80, s767: 80, s768: 86, s769: 86, s770: 86, s771: 86, s772: 86, s773: 86, s774: 86, s775: 86 }, // 25
+    VoidPaletteEntry { name: "minecraft:fire_coral", s766: 12829, s767: 12829, s768: 13298, s769: 13842, s770: 13852, s771: 13884, s772: 13884, s773: 14961, s774: 14961, s775: 15163 }, // 26
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13477, s767: 13477, s768: 13946, s769: 14490, s770: 14500, s771: 14532, s772: 14532, s773: 15609, s774: 15609, s775: 15811 }, // 27
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13793, s767: 13793, s768: 14262, s769: 14806, s770: 14816, s771: 14848, s772: 14848, s773: 15925, s774: 15925, s775: 16127 }, // 28
+    VoidPaletteEntry { name: "minecraft:stone_stairs", s766: 13517, s767: 13517, s768: 13986, s769: 14530, s770: 14540, s771: 14572, s772: 14572, s773: 15649, s774: 15649, s775: 15851 }, // 29
+    VoidPaletteEntry { name: "minecraft:tube_coral", s766: 12823, s767: 12823, s768: 13292, s769: 13836, s770: 13846, s771: 13878, s772: 13878, s773: 14955, s774: 14955, s775: 15157 }, // 30
+    VoidPaletteEntry { name: "minecraft:kelp_plant", s766: 12786, s767: 12786, s768: 13255, s769: 13799, s770: 13809, s771: 13809, s772: 13809, s773: 14886, s774: 14886, s775: 15088 }, // 31
+    VoidPaletteEntry { name: "minecraft:brain_coral_fan", s766: 12845, s767: 12845, s768: 13314, s769: 13858, s770: 13868, s771: 13900, s772: 13900, s773: 14977, s774: 14977, s775: 15179 }, // 32
+    VoidPaletteEntry { name: "minecraft:redstone_ore", s766: 5735, s767: 5735, s768: 5901, s769: 5904, s770: 5913, s771: 5913, s772: 5913, s773: 6681, s774: 6681, s775: 6882 }, // 33
+    VoidPaletteEntry { name: "minecraft:andesite_slab", s766: 14139, s767: 14139, s768: 14608, s769: 15152, s770: 15162, s771: 15194, s772: 15194, s773: 16271, s774: 16271, s775: 16473 }, // 34
+    VoidPaletteEntry { name: "minecraft:stone_slab", s766: 11225, s767: 11225, s768: 11566, s769: 12110, s770: 12120, s771: 12120, s772: 12120, s773: 13197, s774: 13197, s775: 13399 }, // 35
+    VoidPaletteEntry { name: "minecraft:cobblestone_slab", s766: 11255, s767: 11255, s768: 11596, s769: 12140, s770: 12150, s771: 12150, s772: 12150, s773: 13227, s774: 13227, s775: 13429 }, // 36
+    VoidPaletteEntry { name: "minecraft:andesite", s766: 6, s767: 6, s768: 6, s769: 6, s770: 6, s771: 6, s772: 6, s773: 6, s774: 6, s775: 6 }, // 37
+    VoidPaletteEntry { name: "minecraft:cactus", s766: 5782, s767: 5782, s768: 5948, s769: 5951, s770: 5960, s771: 5960, s772: 5960, s773: 6728, s774: 6728, s775: 6929 }, // 38
+    VoidPaletteEntry { name: "minecraft:cornflower", s766: 2086, s767: 2086, s768: 2129, s769: 2129, s770: 2132, s771: 2132, s772: 2132, s773: 2132, s774: 2132, s775: 2333 }, // 39
+    VoidPaletteEntry { name: "minecraft:oxeye_daisy", s766: 2085, s767: 2085, s768: 2128, s769: 2128, s770: 2131, s771: 2131, s772: 2131, s773: 2131, s774: 2131, s775: 2332 }, // 40
+    VoidPaletteEntry { name: "minecraft:dandelion", s766: 2075, s767: 2075, s768: 2118, s769: 2118, s770: 2121, s771: 2121, s772: 2121, s773: 2121, s774: 2121, s775: 2321 }, // 41
+    VoidPaletteEntry { name: "minecraft:cobblestone", s766: 14, s767: 14, s768: 14, s769: 14, s770: 14, s771: 14, s772: 14, s773: 14, s774: 14, s775: 14 }, // 42
+    VoidPaletteEntry { name: "minecraft:allium", s766: 2079, s767: 2079, s768: 2122, s769: 2122, s770: 2125, s771: 2125, s772: 2125, s773: 2125, s774: 2125, s775: 2326 }, // 43
+    VoidPaletteEntry { name: "minecraft:oak_log", s766: 131, s767: 131, s768: 137, s769: 137, s770: 137, s771: 137, s772: 137, s773: 137, s774: 137, s775: 137 }, // 44
+    VoidPaletteEntry { name: "minecraft:rose_bush", s766: 10752, s767: 10752, s768: 11087, s769: 11631, s770: 11641, s771: 11641, s772: 11641, s773: 12718, s774: 12718, s775: 12920 }, // 45
+    VoidPaletteEntry { name: "minecraft:diamond_ore", s766: 4274, s767: 4274, s768: 4326, s769: 4329, s770: 4338, s771: 4338, s772: 4338, s773: 5106, s774: 5106, s775: 5307 }, // 46
+    VoidPaletteEntry { name: "minecraft:andesite_stairs", s766: 13813, s767: 13813, s768: 14282, s769: 14826, s770: 14836, s771: 14868, s772: 14868, s773: 15945, s774: 15945, s775: 16147 }, // 47
+    VoidPaletteEntry { name: "minecraft:cactus_flower", s766: 0, s767: 0, s768: 0, s769: 0, s770: 5976, s771: 5976, s772: 5976, s773: 6744, s774: 6744, s775: 6945 }, // 48
+    VoidPaletteEntry { name: "minecraft:oak_leaves", s766: 264, s767: 264, s768: 279, s769: 279, s770: 279, s771: 279, s772: 279, s773: 279, s774: 279, s775: 279 }, // 49
+    VoidPaletteEntry { name: "minecraft:coal_ore", s766: 127, s767: 127, s768: 133, s769: 133, s770: 133, s771: 133, s772: 133, s773: 133, s774: 133, s775: 133 }, // 50
 ];
 
 /// `(x, y, z, palette_index)` relative to `(0, VOID_BASE_Y, 0)`.
