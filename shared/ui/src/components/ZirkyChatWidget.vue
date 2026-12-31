@@ -216,7 +216,13 @@
                 </button>
               </div>
               <div v-else class="zirky-approval-resolved" :class="msg.approval.status === 'approved' ? 'is-ok' : 'is-denied'">
-                {{ msg.approval.status === 'approved' ? '✓ Approved' : '✕ Denied' }}
+                {{
+                  msg.approval.status === 'approved'
+                    ? '✓ Approved'
+                    : msg.approval.status === 'superseded'
+                      ? '— Dismissed'
+                      : '✕ Denied'
+                }}
               </div>
             </div>
           </div>
@@ -290,7 +296,7 @@ export interface ZirkyPendingApproval {
   tool: string;
   summary: string;
   arguments: Record<string, unknown>;
-  status?: 'pending' | 'approved' | 'denied';
+  status?: 'pending' | 'approved' | 'denied' | 'superseded';
 }
 
 export interface ZirkyApprovedCall {
@@ -561,21 +567,35 @@ function handleApprovalDecision(approval: ZirkyPendingApproval, approved: boolea
   if (approved) {
     void submitWithText(
       `Approved: run ${approval.tool}.`,
-      [{ tool: approval.tool, arguments: approval.arguments }]
+      [{ tool: approval.tool, arguments: approval.arguments }],
+      approval
     );
   } else {
     void submitWithText('I denied that action. Please suggest a safer alternative or ask how to proceed.');
   }
 }
 
+function dismissPendingApprovals() {
+  for (const m of messages.value) {
+    if (m.approval && (!m.approval.status || m.approval.status === 'pending')) {
+      m.approval.status = 'superseded';
+    }
+  }
+}
+
 async function submitInput() {
   const text = draft.value.trim();
   if (!text || loading.value) return;
+  dismissPendingApprovals();
   draft.value = '';
   await submitWithText(text);
 }
 
-async function submitWithText(text: string, approvedCalls?: ZirkyApprovedCall[]) {
+async function submitWithText(
+  text: string,
+  approvedCalls?: ZirkyApprovedCall[],
+  sourceApproval?: ZirkyPendingApproval
+) {
   if (!text || loading.value) return;
   messages.value.push({ role: 'user', content: text });
   await scrollToBottom();
@@ -666,6 +686,9 @@ async function submitWithText(text: string, approvedCalls?: ZirkyApprovedCall[])
     }
   } catch (e) {
     turnErrored = true;
+    if (sourceApproval && sourceApproval.status === 'approved') {
+      sourceApproval.status = 'pending';
+    }
     if (assistantIdx !== null && !messages.value[assistantIdx].content.trim()) {
       messages.value[assistantIdx].content = `Error: ${e instanceof Error ? e.message : String(e)}`;
     } else {

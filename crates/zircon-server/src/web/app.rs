@@ -925,13 +925,13 @@ struct PreparedAiChat {
 }
 
 fn is_call_approved(
-    approved: &[(String, serde_json::Value)],
-    name: &str,
-    args: &serde_json::Value,
+    _approved: &[(String, serde_json::Value)],
+    _name: &str,
+    _args: &serde_json::Value,
 ) -> bool {
-    approved
-        .iter()
-        .any(|(t, a)| t == name && a == args)
+    // Explicitly approved calls are executed upfront before the model loop starts,
+    // so new high-impact tool calls generated during the loop must always pause for approval.
+    false
 }
 
 fn format_approval_summary(name: &str, args: &serde_json::Value) -> String {
@@ -1122,6 +1122,46 @@ async fn ai_chat(
 
     let mut tool_events: Vec<serde_json::Value> = Vec::new();
 
+    if !ctx.approved_calls.is_empty() {
+        let mut synth_tool_calls = Vec::new();
+        let mut synth_tool_results = Vec::new();
+        for (idx, (tool_name, tool_args)) in ctx.approved_calls.iter().enumerate() {
+            let call_id = format!("approved_call_{idx}");
+            synth_tool_calls.push(serde_json::json!({
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": tool_name,
+                    "arguments": serde_json::to_string(tool_args).unwrap_or_else(|_| "{}".to_string()),
+                }
+            }));
+            let result = ctx
+                .tools
+                .execute_tool(crate::ai::McpToolCall {
+                    name: tool_name.clone(),
+                    arguments: tool_args.clone(),
+                })
+                .await;
+            tool_events.push(serde_json::json!({
+                "tool": tool_name,
+                "success": result.success,
+                "summary": if result.success { "Executed" } else { result.error.as_deref().unwrap_or("Failed") },
+            }));
+            let tool_json = serde_json::to_string(&result).unwrap_or_default();
+            synth_tool_results.push(serde_json::json!({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": tool_json,
+            }));
+        }
+        ctx.messages.push(serde_json::json!({
+            "role": "assistant",
+            "content": serde_json::Value::Null,
+            "tool_calls": synth_tool_calls,
+        }));
+        ctx.messages.extend(synth_tool_results);
+    }
+
     for _ in 0..16 {
         let mut req = client.post(&ctx.endpoint).json(&serde_json::json!({
             "model": ctx.model,
@@ -1235,6 +1275,47 @@ async fn ai_chat_stream(
         };
 
         let mut has_streamed_text = false;
+
+        if !ctx.approved_calls.is_empty() {
+            let mut synth_tool_calls = Vec::new();
+            let mut synth_tool_results = Vec::new();
+            for (idx, (tool_name, tool_args)) in ctx.approved_calls.iter().enumerate() {
+                let call_id = format!("approved_call_{idx}");
+                synth_tool_calls.push(serde_json::json!({
+                    "id": call_id,
+                    "type": "function",
+                    "function": {
+                        "name": tool_name,
+                        "arguments": serde_json::to_string(tool_args).unwrap_or_else(|_| "{}".to_string()),
+                    }
+                }));
+                let result = ctx
+                    .tools
+                    .execute_tool(crate::ai::McpToolCall {
+                        name: tool_name.clone(),
+                        arguments: tool_args.clone(),
+                    })
+                    .await;
+                let ev_json = serde_json::json!({
+                    "tool": tool_name,
+                    "success": result.success,
+                    "summary": if result.success { "Executed" } else { result.error.as_deref().unwrap_or("Failed") },
+                });
+                let _ = tx.send(Ok(Event::default().event("tool").data(ev_json.to_string()))).await;
+                let tool_json = serde_json::to_string(&result).unwrap_or_default();
+                synth_tool_results.push(serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": tool_json,
+                }));
+            }
+            ctx.messages.push(serde_json::json!({
+                "role": "assistant",
+                "content": serde_json::Value::Null,
+                "tool_calls": synth_tool_calls,
+            }));
+            ctx.messages.extend(synth_tool_results);
+        }
 
         for turn in 0..17 {
             let allow_tools = turn < 16;
@@ -1853,5 +1934,43 @@ mod tests {
                 "zircon-icon.svg must be embedded"
             );
         }
+    }
+
+    #[test]
+    fn approved_calls_never_auto_approve_subsequent_model_calls() {
+        let approved = vec![(
+            "update_mods_batch".to_string(),
+            serde_json::json!({ "instance_id": "79ecd7e8", "updates": [1, 2] }),
+        )];
+        // Once executed upfront, any new call emitted by the LLM inside the loop
+        // must pause for approval again (both same args and mutated args).
+        assert!(!is_call_approved(
+            &approved,
+            "update_mods_batch",
+            &serde_json::json!({ "instance_id": "79ecd7e8", "updates": [1, 2] })
+        ));
+        assert!(!is_call_approved(
+            &approved,
+            "update_mods_batch",
+            &serde_json::json!({ "instance_id": "79ecd7e8", "updates": [99] })
+        ));
+        assert!(!is_call_approved(
+            &approved,
+            "delete_instance_file",
+            &serde_json::json!({ "relative_path": "world/level.dat" })
+        ));
+    }
+
+    #[test]
+    fn approval_summary_formats_update_mods_batch() {
+        let summary = format_approval_summary(
+            "update_mods_batch",
+            &serde_json::json!({
+                "instance_id": "79ecd7e8",
+                "target_mc_version": "26.3",
+                "updates": ["a", "b", "c"]
+            }),
+        );
+        assert_eq!(summary, "Back up old JARs and update 3 mod(s) on 79ecd7e8 to MC 26.3");
     }
 }

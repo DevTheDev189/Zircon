@@ -1,27 +1,32 @@
 <template>
   <div
-    class="game-2048-container z-card flex flex-col h-full select-none rounded-2xl p-4 transition-all duration-300"
-    :class="embedded ? 'bg-well/35' : ''"
+    class="game-2048-container z-card flex flex-col h-full select-none rounded-2xl transition-all duration-300"
+    :class="[embedded ? 'bg-well/35' : '', compact ? 'p-2.5' : 'p-4']"
   >
     <!-- Header: Title, Scores, Actions -->
-    <div class="flex items-center justify-between gap-2 mb-3">
-      <div class="flex items-center gap-2">
-        <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/15 border border-accent/35 text-accent-bright">
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div class="flex items-center justify-between gap-2" :class="compact ? 'mb-1.5' : 'mb-3'">
+      <div class="flex items-center gap-2 min-w-0">
+        <div
+          class="flex h-6 w-6 items-center justify-center rounded-lg border shrink-0"
+          :style="playerColor ? { borderColor: playerColor, backgroundColor: `${playerColor}22`, color: playerColor } : {}"
+          :class="!playerColor ? 'bg-accent/15 border-accent/35 text-accent-bright' : ''"
+        >
+          <span v-if="playerLabel" class="text-[10px] font-black font-mono leading-none">{{ playerLabel }}</span>
+          <svg v-else class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
             <rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" stroke-width="2" />
             <rect x="3" y="14" width="7" height="7" rx="1.5" stroke-width="2" />
           </svg>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="text-xs font-black tracking-wider text-accent-bright uppercase font-mono">2048</span>
-            <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-accent/15 text-accent-bright font-bold tracking-tight border border-accent/35">
+            <span class="text-xs font-black tracking-wider uppercase font-mono" :style="playerColor ? { color: playerColor } : {}" :class="!playerColor ? 'text-accent-bright' : ''">2048</span>
+            <span v-if="!compact" class="text-[9px] px-1.5 py-0.5 rounded-full bg-accent/15 text-accent-bright font-bold tracking-tight border border-accent/35">
               {{ $t('game_2048.badge') || $t('game_2048.minigame') }}
             </span>
           </div>
-          <p class="text-[10px] text-slate-400 font-medium leading-none mt-0.5">{{ $t('game_2048.tagline') }}</p>
+          <p v-if="!compact" class="text-[10px] text-slate-400 font-medium leading-none mt-0.5">{{ $t('game_2048.tagline') }}</p>
         </div>
       </div>
 
@@ -67,7 +72,8 @@
     <!-- 4x4 Square Game Board -->
     <div
       ref="boardRef"
-      class="relative w-full aspect-square max-w-[270px] mx-auto bg-well/75 rounded-xl p-2 border border-white/12 shadow-inner touch-none overflow-hidden select-none"
+      class="relative w-full aspect-square mx-auto bg-well/75 rounded-xl p-2 border border-white/12 shadow-inner touch-none overflow-hidden select-none"
+      :class="compact ? 'max-w-[168px]' : 'max-w-[270px]'"
       tabindex="0"
       @keydown="handleKeyDown"
       @touchstart="handleTouchStart"
@@ -147,7 +153,7 @@
     </div>
 
     <!-- Footer Controls Hint -->
-    <div class="mt-2.5 flex items-center justify-between text-[10px] text-slate-400 font-mono px-1">
+    <div v-if="!compact" class="mt-2.5 flex items-center justify-between text-[10px] text-slate-400 font-mono px-1">
       <span class="flex items-center gap-1">
         <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">↑</kbd>
         <kbd class="px-1.5 py-0.5 rounded bg-white/5 border border-white/12 text-accent-bright font-sans font-bold text-[9px]">↓</kbd>
@@ -170,6 +176,22 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  compact: {
+    type: Boolean,
+    default: false,
+  },
+  storageKeyPrefix: {
+    type: String,
+    default: 'zircon_2048',
+  },
+  playerLabel: {
+    type: String,
+    default: '',
+  },
+  playerColor: {
+    type: String,
+    default: '',
+  },
 });
 
 const emit = defineEmits(['close']);
@@ -185,8 +207,8 @@ const gameOver = ref(false);
 const gameWon = ref(false);
 const dismissedWin = ref(false);
 
-const STORAGE_STATE_KEY = 'zircon_2048_state';
-const STORAGE_BEST_KEY = 'zircon_2048_best';
+const STORAGE_STATE_KEY = `${props.storageKeyPrefix}_state`;
+const STORAGE_BEST_KEY = `${props.storageKeyPrefix}_best`;
 
 // --- Responsive Tile Position Style ---
 function getTilePositionStyle(row, col) {
@@ -195,6 +217,42 @@ function getTilePositionStyle(row, col) {
     height: 'calc((100% - 24px) / 4)',
     transform: `translate(calc(${col} * (100% + 8px)), calc(${row} * (100% + 8px)))`,
   };
+}
+
+function isPlayableBoard(tiles) {
+  if (!Array.isArray(tiles) || tiles.length === 0) return false;
+  const grid = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+  const seen = new Set();
+  for (const t of tiles) {
+    if (
+      !t ||
+      !Number.isInteger(t.row) ||
+      !Number.isInteger(t.col) ||
+      t.row < 0 ||
+      t.row > 3 ||
+      t.col < 0 ||
+      t.col > 3 ||
+      typeof t.value !== 'number' ||
+      t.value < 2 ||
+      (t.value & (t.value - 1)) !== 0
+    ) {
+      return false;
+    }
+    const key = `${t.row}-${t.col}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    grid[t.row][t.col] = t.value;
+  }
+  if (tiles.length < 16) return true;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const val = grid[r][c];
+      if (val === 0) return true;
+      if (r < 3 && grid[r + 1][c] === val) return true;
+      if (c < 3 && grid[r][c + 1] === val) return true;
+    }
+  }
+  return false;
 }
 
 // --- Initialization & State Persistence ---
@@ -208,7 +266,10 @@ function loadSavedGame() {
     const savedState = localStorage.getItem(STORAGE_STATE_KEY);
     if (savedState) {
       const parsed = JSON.parse(savedState);
-      if (Array.isArray(parsed.tiles) && parsed.tiles.length > 0) {
+      if (
+        !parsed.gameOver &&
+        isPlayableBoard(parsed.tiles)
+      ) {
         activeTiles.value = parsed.tiles.map((t) => ({
           id: nextTileId++,
           value: t.value,
@@ -216,7 +277,7 @@ function loadSavedGame() {
           col: t.col,
         }));
         score.value = parsed.score || 0;
-        gameOver.value = parsed.gameOver || false;
+        gameOver.value = false;
         gameWon.value = parsed.gameWon || false;
         dismissedWin.value = parsed.dismissedWin || false;
         return;
@@ -396,9 +457,8 @@ function move(direction) {
     }
 
     spawnTile();
-    saveGameState();
-
     checkGameOver();
+    saveGameState();
   }
 }
 
@@ -512,14 +572,19 @@ function getTileTextSize(val) {
 
 onMounted(() => {
   loadSavedGame();
-  window.addEventListener('keydown', handleKeyDown);
+  if (!props.compact) {
+    window.addEventListener('keydown', handleKeyDown);
+  }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown);
+  if (!props.compact) {
+    window.removeEventListener('keydown', handleKeyDown);
+  }
 });
 
 defineExpose({
+  move,
   resetGame,
   focusBoard,
 });

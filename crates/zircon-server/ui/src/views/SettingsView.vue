@@ -178,9 +178,15 @@ async function saveGeneral() {
   if (!props.instance) return;
   savingGeneral.value = true;
   try {
+    const mins = Number(form.value.idleShutdownMinutes);
+    const payload = {
+      ...form.value,
+      idleShutdownMinutes: Number.isFinite(mins) && mins >= 1 ? Math.min(60, Math.round(mins)) : 5,
+    };
+    form.value.idleShutdownMinutes = payload.idleShutdownMinutes;
     await api(`/api/instances/${props.instance.id}`, {
       method: 'PATCH',
-      body: JSON.stringify(form.value),
+      body: JSON.stringify(payload),
     });
     emit('refresh-instances');
     await showAlert('Instance settings saved!');
@@ -279,9 +285,10 @@ async function confirmDeleteInstance() {
 }
 
 watch(
-  () => props.instance,
-  (inst) => {
-    if (!inst) return;
+  () => props.instance?.id,
+  (id) => {
+    const inst = props.instance;
+    if (!id || !inst) return;
     form.value = {
       name: inst.name || '',
       subdomain: inst.slug || inst.subdomain || '',
@@ -398,7 +405,7 @@ watch(
           v-model.number="form.idleShutdownMinutes"
           type="number"
           min="1"
-          max="240"
+          max="60"
           class="w-20"
         />
         <span v-if="form.idleShutdownEnabled">min</span>

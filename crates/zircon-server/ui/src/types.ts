@@ -80,8 +80,12 @@ export interface SystemStats {
 }
 
 export interface ModEntry {
+  id?: string;
+  slug?: string;
   filename: string;
   name?: string;
+  title?: string;
+  author?: string;
   version?: string;
   loader?: string;
   loaders?: string[];
@@ -90,10 +94,13 @@ export interface ModEntry {
   enabled?: boolean;
   size?: number;
   sizeBytes?: number;
+  fileSize?: number;
   iconUrl?: string;
   description?: string;
   source?: string;
+  origin?: string;
   projectId?: string;
+  projectUrl?: string;
   compatible?: boolean;
 }
 

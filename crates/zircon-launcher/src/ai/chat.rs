@@ -439,6 +439,49 @@ pub async fn run_zirky_chat(
             oai_msgs.push(json!({ "role": m.role, "content": m.content }));
         }
     }
+
+    // Execute explicitly approved calls immediately before calling the model,
+    // so the model sees the real tool result and cannot loop on re-approval.
+    if !approved_calls.is_empty() {
+        let mut synth_tool_calls = Vec::new();
+        let mut synth_tool_results = Vec::new();
+        for (idx, approved) in approved_calls.iter().enumerate() {
+            let call_id = format!("approved_call_{idx}");
+            synth_tool_calls.push(json!({
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": approved.tool,
+                    "arguments": serde_json::to_string(&approved.arguments).unwrap_or_else(|_| "{}".to_string()),
+                }
+            }));
+            let (ok, output) = execute_any_tool(
+                &client,
+                &approved.tool,
+                approved.arguments.clone(),
+                &mut exec_local,
+                &server_mcp,
+                &mut ui_actions,
+            )
+            .await;
+            tool_events.push(ZirkyToolEvent {
+                tool: approved.tool.clone(),
+                success: ok,
+                summary: summarize_value(&output),
+            });
+            synth_tool_results.push(json!({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": serde_json::to_string(&output).unwrap_or_default(),
+            }));
+        }
+        oai_msgs.push(json!({
+            "role": "assistant",
+            "content": Value::Null,
+            "tool_calls": synth_tool_calls,
+        }));
+        oai_msgs.extend(synth_tool_results);
+    }
     let oai_tools: Vec<Value> = tools
         .iter()
         .map(|t| {
@@ -541,9 +584,9 @@ pub async fn run_zirky_chat(
                 });
             }
 
-            if launcher_tool_requires_approval(&name)
-                && !approved_calls.iter().any(|a| a.tool == name && a.arguments == args)
-            {
+            // Explicitly approved calls are executed upfront before the loop starts,
+            // so any new approval-required call emitted by the model must pause for approval.
+            if launcher_tool_requires_approval(&name) {
                 let reply = msg["content"].as_str().unwrap_or("").to_string();
                 let summary = format!("Execute {name}");
                 return Ok(ZirkyChatResponse {
@@ -648,9 +691,45 @@ fn build_system_prompt(context: &ZirkyChatContext) -> String {
 
 fn summarize_value(v: &Value) -> String {
     let s = serde_json::to_string(v).unwrap_or_default();
-    if s.len() > 140 {
-        format!("{}...", &s[..140])
+    if s.chars().count() > 140 {
+        let truncated: String = s.chars().take(140).collect();
+        format!("{truncated}...")
     } else {
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launcher_approval_gates_destructive_tools() {
+        assert!(launcher_tool_requires_approval("update_offline_instance"));
+        assert!(launcher_tool_requires_approval("remove_offline_mod"));
+        assert!(launcher_tool_requires_approval("write_offline_file"));
+        assert!(launcher_tool_requires_approval("launch_offline_instance"));
+        assert!(!launcher_tool_requires_approval("list_offline_instances"));
+        assert!(!launcher_tool_requires_approval("present_options"));
+    }
+
+    #[test]
+    fn summarize_value_handles_multibyte_utf8_safely() {
+        let payload = json!({ "msg": "—✓".repeat(90) });
+        let summary = summarize_value(&payload);
+        assert!(summary.ends_with("..."));
+        assert!(summary.chars().count() <= 143);
+    }
+
+    #[test]
+    fn approved_call_struct_roundtrips_json() {
+        let call = ZirkyApprovedCall {
+            tool: "update_mods_batch".to_string(),
+            arguments: json!({ "instance_id": "abc123", "updates": ["modA", "modB"] }),
+        };
+        let encoded = serde_json::to_string(&call).expect("serialize");
+        let decoded: ZirkyApprovedCall = serde_json::from_str(&encoded).expect("deserialize");
+        assert_eq!(decoded.tool, "update_mods_batch");
+        assert_eq!(decoded.arguments["instance_id"], "abc123");
     }
 }

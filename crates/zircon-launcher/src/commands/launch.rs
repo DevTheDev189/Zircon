@@ -541,11 +541,12 @@ pub(crate) async fn run_online_flow(
     } else {
         (url_host.clone(), port)
     };
-    let server_addr = format!("{connect_host}:{connect_port}");
+    // Save the canonical server domain:port in servers.dat (never the ephemeral local relay port)
+    let canonical_server_addr = format!("{url_host}:{port}");
     let _ = crate::launch::servers_dat::ensure_server_entry(
         &game_dir,
         canonical_name,
-        &server_addr,
+        &canonical_server_addr,
     );
 
     let java_major = crate::launch::java::get_java_home_major_version(&launch_data.java_home)

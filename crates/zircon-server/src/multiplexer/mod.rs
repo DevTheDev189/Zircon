@@ -3,5 +3,6 @@
 
 pub mod detector;
 pub mod disconnect;
+pub mod limbo;
 pub mod tcp;
 pub mod varint;

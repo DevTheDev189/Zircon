@@ -103,7 +103,7 @@
           v-else
           name="z-grid-flip"
           tag="div"
-          class="grid grid-cols-[repeat(auto-fill,minmax(275px,1fr))] gap-4"
+          class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4"
         >
           <!-- Discovered LAN / Friend Worlds rendered directly as glowing emerald 2-zone cards -->
           <div
@@ -172,7 +172,7 @@
           <div
             v-for="(server, sIdx) in servers"
             :key="server.address"
-            class="z-card-stagger group z-card p-0 overflow-hidden flex flex-col transition-all duration-300 hover:border-accent/45 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_22px_-6px_var(--color-accent-glow)]"
+            class="z-server-card z-card-stagger group z-card p-0 overflow-hidden flex flex-col transition-all duration-300 hover:border-accent/45 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-8px_rgba(0,0,0,0.5),0_0_22px_-6px_var(--color-accent-glow)]"
             :style="{ '--z-stagger': lanServers.length + sIdx }"
           >
             <!-- Top Zone: Unobstructed Server Banner / Procedural Accent Artwork -->
@@ -263,65 +263,80 @@
                 </button>
               </div>
 
-              <!-- Card Footer Actions -->
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
-                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <!-- Card Footer Actions (Container-query CSS Grid: guaranteed single row) -->
+              <div class="z-card-footer pt-2.5 border-t border-white/10">
+                <div class="flex items-center gap-1.5 min-w-0">
                   <button
                     type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    class="w-8 h-8 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all flex items-center justify-center cursor-pointer shrink-0"
                     :title="$t('servers.split_screen_title')"
+                    aria-label="Local Co-Op Split Screen"
                     @click.stop="openCouchCoop(server)"
                   >
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="4" width="18" height="16" rx="2" stroke-linecap="round" stroke-linejoin="round" />
+                      <line x1="12" y1="4" x2="12" y2="20" stroke-linecap="round" />
                     </svg>
-                    <span class="hidden xl:inline text-[11px]">Co-Op</span>
                   </button>
                   <button
                     type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    :title="$t('servers.configure_title')"
-                    @click.stop="openConfigModal(server)"
-                  >
-                    {{ $t('servers.configure') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="px-2.5 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright transition-all text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    title="Copy Share Link"
+                    class="w-8 h-8 rounded-xl border transition-all flex items-center justify-center cursor-pointer shrink-0"
+                    :class="copiedShareAddr === server.address
+                      ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-white/12 bg-white/5 hover:border-accent/45 hover:bg-accent/15 text-slate-300 hover:text-accent-bright'"
+                    :title="copiedShareAddr === server.address ? 'Link copied!' : 'Copy server link'"
+                    aria-label="Copy server share link"
                     @click.stop="copyShareLink(server)"
                   >
-                    {{ copiedShareAddr === server.address ? 'Copied!' : 'Share' }}
+                    <svg v-if="copiedShareAddr === server.address" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <svg v-else class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="z-config-btn h-8 rounded-xl border border-white/12 bg-white/5 hover:border-white/25 hover:bg-white/10 text-slate-300 hover:text-white transition-all text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
+                    :title="$t('servers.configure_title')"
+                    :aria-label="$t('servers.configure')"
+                    @click.stop="openConfigModal(server)"
+                  >
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span class="z-config-label">{{ $t('servers.configure') }}</span>
                   </button>
                 </div>
 
                 <button
                   v-if="isLaunching(server.address)"
                   type="button"
-                  class="z-btn-accent px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap ml-auto"
+                  class="z-btn-accent z-cta-btn h-8 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
                   disabled
                 >
                   <span class="inline-block w-3 h-3 border-2 border-accent-ink border-t-transparent rounded-full animate-spin shrink-0" />
-                  {{ $t('servers.btn_launching') }}
+                  <span class="truncate">{{ $t('servers.btn_launching') }}</span>
                 </button>
                 <button
                   v-else-if="gameRunning"
                   type="button"
-                  class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap ml-auto"
+                  class="z-cta-btn h-8 px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer"
                   :class="isThisServerRunning(server.address) ? 'border-rose-500/45 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25' : 'border-white/10 bg-white/5 text-slate-500'"
                   :disabled="!isThisServerRunning(server.address)"
                   @click.stop="stopGame"
                 >
-                  {{ isThisServerRunning(server.address) ? $t('servers.btn_stop') : $t('servers.btn_play') }}
+                  <span class="truncate">{{ isThisServerRunning(server.address) ? $t('servers.btn_stop') : $t('servers.btn_play') }}</span>
                 </button>
                 <button
                   v-else
                   type="button"
-                  class="z-btn-accent px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0 whitespace-nowrap ml-auto"
+                  class="z-btn-accent z-cta-btn h-8 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                   @click.stop="playServer(server)"
                 >
                   <svg class="w-3.5 h-3.5 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-                  {{ $t('servers.btn_play') }}
+                  <span class="truncate">{{ $t('servers.btn_play') }}</span>
                 </button>
               </div>
             </div>
@@ -376,7 +391,7 @@
           v-if="rankedRecommended.length > 0"
           name="z-grid-flip"
           tag="div"
-          class="grid grid-cols-[repeat(auto-fill,minmax(275px,1fr))] gap-4"
+          class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4"
         >
           <div
             v-for="(rec, rIdx) in rankedRecommended"
@@ -917,16 +932,35 @@ async function copyShareLink(server) {
   const raw = (server?.address || '').trim().replace(/^https?:\/\//i, '').replace(/^zircon:\/\/join\//i, '');
   if (!raw) return;
   const link = `${server.useHttps ? 'https' : 'http'}://${raw}`;
+  let ok = false;
   try {
-    if (navigator.clipboard) {
+    if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(link);
+      ok = true;
     }
+  } catch {
+    // Fallback below
+  }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = link;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {
+      ok = false;
+    }
+  }
+  if (ok) {
     copiedShareAddr.value = server.address;
+    window.dispatchEvent(new CustomEvent('zircon-status', { detail: `Copied share link: ${link}` }));
     setTimeout(() => {
       if (copiedShareAddr.value === server.address) copiedShareAddr.value = '';
     }, 2000);
-  } catch {
-    /* ignore */
   }
 }
 const probeResult = ref(null);
@@ -1406,6 +1440,45 @@ async function addAndPlay() {
   50% {
     opacity: 0.9;
     filter: blur(13px);
+  }
+}
+
+.z-server-card {
+  container-type: inline-size;
+}
+
+.z-card-footer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.z-cta-btn {
+  justify-self: end;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.z-config-btn {
+  width: 2rem;
+  padding: 0;
+}
+
+.z-config-label {
+  display: none;
+}
+
+@container (min-width: 340px) {
+  .z-config-btn {
+    width: auto;
+    padding: 0 0.625rem;
+  }
+
+  .z-config-label {
+    display: inline;
+    white-space: nowrap;
   }
 }
 

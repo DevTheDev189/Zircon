@@ -24,6 +24,9 @@ interface EnrichedSearchHit extends SearchModResult {
   versionOptions?: VersionOption[];
   selectedVersionId?: string;
   versionsLoading?: boolean;
+  isInstalled?: boolean;
+  installedVersion?: string;
+  installedMod?: ModEntry;
 }
 
 const props = defineProps<{
@@ -64,8 +67,8 @@ const richDetailsError = ref<Record<string, string>>({});
 async function openRichDetails(hit: EnrichedSearchHit) {
   if (!props.instance) return;
   const pid = String(hit.projectId || hit.id || '');
-  if (!pid) return;
   inspectedHit.value = hit;
+  if (!pid) return;
   if (richDetailsCache.value[pid] || richDetailsLoading.value[pid]) return;
 
   richDetailsLoading.value[pid] = true;
@@ -106,21 +109,216 @@ const cfModal = ref<{
   dragging: false,
 });
 
-const expandedMods = ref<Record<string, boolean>>({});
+// Installed mod version caches & updaters
+const installedVersionMap = ref<Record<string, VersionOption[]>>({});
+const installedSelectedVersion = ref<Record<string, string>>({});
+const installedVersionsLoading = ref<Record<string, boolean>>({});
+const installedUpdating = ref<Record<string, boolean>>({});
 
-function toggleModDetails(filename: string) {
-  expandedMods.value[filename] = !expandedMods.value[filename];
+function modProjectId(mod: ModEntry): string {
+  return String(mod.id || mod.projectId || '').trim();
 }
 
-function openInstalledRichDetails(mod: ModEntry) {
-  if (!mod.projectId) return;
-  void openRichDetails({
-    projectId: mod.projectId,
-    title: mod.name || mod.filename,
-    description: mod.description,
-    iconUrl: mod.iconUrl,
-    provider: mod.source === 'curseforge' ? 'curseforge' : 'modrinth',
+function modOrigin(mod: ModEntry): string {
+  return String(mod.origin || mod.source || '').trim().toLowerCase();
+}
+
+function modTitle(mod: ModEntry): string {
+  return mod.title || mod.name || mod.filename;
+}
+
+function modSize(mod: ModEntry): number | undefined {
+  return mod.fileSize ?? mod.sizeBytes ?? mod.size;
+}
+
+function isCurrentInstalledOption(mod: ModEntry, opt: VersionOption): boolean {
+  if (!mod.version) return false;
+  const mv = mod.version.trim().toLowerCase();
+  const ov = String(opt.versionNumber || opt.displayName || opt.name || '').trim().toLowerCase();
+  return Boolean(ov && (ov === mv || opt.fileName === mod.filename));
+}
+
+function installedVersionSelectOptions(mod: ModEntry) {
+  const pid = modProjectId(mod);
+  const opts = installedVersionMap.value[pid] || [];
+  return opts.map((v) => {
+    const base = v.versionNumber || v.displayName || v.fileName || v.name || v.id;
+    return {
+      label: isCurrentInstalledOption(mod, v) ? `${base} (installed)` : base,
+      value: v.id,
+    };
   });
+}
+
+function hasUpdateFor(mod: ModEntry): boolean {
+  if (modOrigin(mod) !== 'modrinth') return false;
+  const pid = modProjectId(mod);
+  const opts = installedVersionMap.value[pid];
+  if (!opts?.length || !mod.version) return false;
+  return !isCurrentInstalledOption(mod, opts[0]);
+}
+
+function canSwitchVersion(mod: ModEntry): boolean {
+  const pid = modProjectId(mod);
+  const selId = installedSelectedVersion.value[pid];
+  if (!selId) return false;
+  const opts = installedVersionMap.value[pid] || [];
+  const chosen = opts.find((v) => v.id === selId);
+  if (!chosen) return false;
+  return !isCurrentInstalledOption(mod, chosen);
+}
+
+async function loadInstalledModVersions(mod: ModEntry, force = false) {
+  if (!props.instance) return;
+  const pid = modProjectId(mod);
+  const origin = modOrigin(mod);
+  if (!pid || (origin !== 'modrinth' && origin !== 'curseforge')) return;
+  if (!force && (installedVersionMap.value[pid]?.length || installedVersionsLoading.value[pid])) return;
+
+  installedVersionsLoading.value[pid] = true;
+  try {
+    let opts: VersionOption[] = [];
+    if (origin === 'curseforge') {
+      const q = new URLSearchParams({ modId: pid });
+      const data = await api<{ files?: VersionOption[] }>(
+        `/api/instances/${props.instance.id}/mods/curseforge/files?${q}`
+      );
+      opts = (data.files || []).map((f) => ({ ...f, id: String(f.id || f.fileId || '') }));
+    } else {
+      const q = new URLSearchParams({
+        projectId: pid,
+        mcVersion: instanceMcVersion.value,
+        loader: instanceLoader.value,
+      });
+      let data = await api<{ versions?: VersionOption[] }>(
+        `/api/instances/${props.instance.id}/mods/modrinth/versions?${q}`
+      );
+      if (!data.versions?.length && instanceLoader.value) {
+        const fallbackQ = new URLSearchParams({
+          projectId: pid,
+          mcVersion: instanceMcVersion.value,
+          loader: '',
+        });
+        data = await api<{ versions?: VersionOption[] }>(
+          `/api/instances/${props.instance.id}/mods/modrinth/versions?${fallbackQ}`
+        );
+      }
+      opts = (data.versions || []).map((v) => ({ ...v, id: String(v.id || '') }));
+    }
+
+    installedVersionMap.value[pid] = opts;
+    if (!installedSelectedVersion.value[pid] || !opts.some((o) => o.id === installedSelectedVersion.value[pid])) {
+      const current = opts.find((o) => isCurrentInstalledOption(mod, o));
+      installedSelectedVersion.value[pid] = opts[0]?.id || current?.id || '';
+    }
+
+    // Keep open modal synced if inspecting this exact installed mod
+    if (inspectedHit.value?.isInstalled && String(inspectedHit.value.projectId || inspectedHit.value.id) === pid) {
+      inspectedHit.value.versionOptions = opts;
+      inspectedHit.value.versionsLoading = false;
+      if (!inspectedHit.value.selectedVersionId) {
+        inspectedHit.value.selectedVersionId = installedSelectedVersion.value[pid];
+      }
+    }
+  } catch {
+    /* ignore per-mod version lookup errors */
+  } finally {
+    installedVersionsLoading.value[pid] = false;
+  }
+}
+
+async function switchInstalledModVersion(mod: ModEntry, explicitVersionId?: string) {
+  if (!props.instance) return;
+  const pid = modProjectId(mod);
+  const origin = modOrigin(mod);
+  const targetId = explicitVersionId || installedSelectedVersion.value[pid];
+  if (!pid || !targetId) return;
+
+  const opts = installedVersionMap.value[pid] || [];
+  const chosen = opts.find((v) => v.id === targetId);
+  const targetLabel = chosen?.versionNumber || chosen?.displayName || chosen?.fileName || targetId;
+
+  if (origin === 'curseforge') {
+    const rawBase = (mod.projectUrl || '').replace(/\/$/, '');
+    const targetUrl = rawBase
+      ? `${rawBase}/files/${targetId}`
+      : `https://www.curseforge.com/projects/${pid}`;
+    cfModal.value = {
+      open: true,
+      title: modTitle(mod),
+      projectUrl: targetUrl,
+      targetFileName: chosen?.fileName || chosen?.displayName || '',
+      iconUrl: mod.iconUrl || '',
+      uploading: false,
+      dragging: false,
+    };
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  installedUpdating.value[pid] = true;
+  try {
+    await api(`/api/instances/${props.instance.id}/mods/install`, {
+      method: 'POST',
+      body: JSON.stringify({
+        origin: 'modrinth',
+        projectId: pid,
+        versionId: targetId,
+      }),
+    });
+    modsRestartNeeded.value = true;
+    await loadContent();
+    if (inspectedHit.value?.isInstalled && String(inspectedHit.value.projectId || inspectedHit.value.id) === pid) {
+      inspectedHit.value.installedVersion = targetLabel;
+    }
+    await showAlert(`Switched ${modTitle(mod)} to ${targetLabel}.`);
+  } catch (e) {
+    await showAlert(`Version switch failed: ${e instanceof Error ? e.message : e}`);
+  } finally {
+    installedUpdating.value[pid] = false;
+  }
+}
+
+async function openInstalledRichDetails(mod: ModEntry) {
+  const pid = modProjectId(mod);
+  const origin = modOrigin(mod);
+  if (!pid || (origin !== 'modrinth' && origin !== 'curseforge')) {
+    inspectedHit.value = {
+      projectId: '',
+      title: modTitle(mod),
+      description: mod.description,
+      author: mod.author,
+      iconUrl: mod.iconUrl,
+      origin: origin || 'local',
+      isInstalled: true,
+      installedVersion: mod.version,
+      installedMod: mod,
+      versionOptions: [],
+      versionsLoading: false,
+    };
+    return;
+  }
+
+  const cachedVersions = installedVersionMap.value[pid] || [];
+  const hit: EnrichedSearchHit = {
+    projectId: pid,
+    title: modTitle(mod),
+    description: mod.description,
+    author: mod.author,
+    iconUrl: mod.iconUrl,
+    origin,
+    projectUrl: mod.projectUrl,
+    isInstalled: true,
+    installedVersion: mod.version,
+    installedMod: mod,
+    versionOptions: cachedVersions,
+    selectedVersionId: installedSelectedVersion.value[pid] || cachedVersions[0]?.id || '',
+    versionsLoading: !cachedVersions.length,
+  };
+  void openRichDetails(hit);
+  if (!cachedVersions.length) {
+    void loadInstalledModVersions(mod);
+  }
 }
 
 // Snapshots Modal
@@ -156,7 +354,7 @@ const filteredMods = computed(() => {
   return installedMods.value.filter(
     (m) =>
       m.filename.toLowerCase().includes(q) ||
-      (m.name && m.name.toLowerCase().includes(q)) ||
+      modTitle(m).toLowerCase().includes(q) ||
       (m.description && m.description.toLowerCase().includes(q))
   );
 });
@@ -202,6 +400,12 @@ async function loadContent() {
     installedMods.value = modsRes.mods || [];
     shaderpacks.value = spRes.shaderpacks || spRes.files || [];
     resourcepacks.value = rpRes.resourcepacks || rpRes.files || [];
+    // Background version check for installed Modrinth mods so update badges & switchers populate immediately
+    for (const mod of installedMods.value) {
+      if (modOrigin(mod) === 'modrinth' && modProjectId(mod)) {
+        void loadInstalledModVersions(mod);
+      }
+    }
   } finally {
     loadingList.value = false;
   }
@@ -797,9 +1001,10 @@ watch(
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-xs font-bold text-white truncate">{{ mod.name || mod.filename }}</span>
+                    <span class="text-xs font-bold text-white truncate">{{ modTitle(mod) }}</span>
                     <ZBadge v-if="mod.version" tone="neutral">{{ mod.version }}</ZBadge>
-                    <ZBadge v-if="mod.source" tone="accent">{{ mod.source }}</ZBadge>
+                    <ZBadge v-if="hasUpdateFor(mod)" tone="warning">Update</ZBadge>
+                    <ZBadge v-if="modOrigin(mod)" tone="accent">{{ modOrigin(mod) }}</ZBadge>
                     <ZBadge v-if="isModIncompatible(mod)" tone="danger">Incompatible</ZBadge>
                     <ZBadge v-else-if="mod.enabled === false" tone="warning">Disabled</ZBadge>
                     <ZBadge v-else tone="success">OK</ZBadge>
@@ -808,19 +1013,15 @@ watch(
                     {{ mod.description }}
                   </p>
                   <div class="text-[10px] text-slate-400 truncate font-mono mt-0.5">
-                    {{ mod.filename }} • {{ formatBytes(mod.sizeBytes ?? mod.size) }}
+                    {{ mod.filename }} • {{ formatBytes(modSize(mod)) }}
                   </div>
                 </div>
               </div>
 
               <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto flex-wrap">
-                <button
-                  type="button"
-                  class="px-2 py-1 rounded-lg text-[11px] font-semibold border border-white/10 text-slate-300 hover:text-white hover:border-white/25 transition-colors cursor-pointer"
-                  @click="toggleModDetails(mod.filename)"
-                >
-                  {{ expandedMods[mod.filename] ? 'Details ▲' : 'Details ▾' }}
-                </button>
+                <ZButton variant="ghost" size="sm" @click="openInstalledRichDetails(mod)">
+                  Details
+                </ZButton>
                 <div class="z-segmented-track inline-flex p-0.5 rounded-lg text-[11px]">
                   <button
                     v-for="s in ['both', 'client', 'server']"
@@ -851,37 +1052,51 @@ watch(
               </div>
             </div>
 
-            <!-- Expandable Install Details Dropdown -->
+            <!-- On-the-fly Version Switcher / Updater -->
             <div
-              v-if="expandedMods[mod.filename]"
-              class="pt-2.5 border-t border-white/10 text-[11px] text-slate-300 flex flex-col gap-2"
+              v-if="modProjectId(mod) && (modOrigin(mod) === 'modrinth' || modOrigin(mod) === 'curseforge')"
+              class="flex items-center gap-2 pt-2 border-t border-white/5"
             >
-              <p v-if="mod.description" class="text-slate-200 leading-relaxed">
-                {{ mod.description }}
-              </p>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono bg-black/25 rounded-lg p-2.5 border border-white/5">
-                <div>
-                  <span class="text-slate-500 block">VERSION</span>
-                  <span class="text-white">{{ mod.version || 'Unknown' }}</span>
-                </div>
-                <div>
-                  <span class="text-slate-500 block">LOADER(S)</span>
-                  <span class="text-white">{{ mod.loaders?.length ? mod.loaders.join(', ') : (mod.loader || 'Unknown') }}</span>
-                </div>
-                <div>
-                  <span class="text-slate-500 block">MC VERSIONS</span>
-                  <span class="text-white">{{ mod.mcVersions?.length ? mod.mcVersions.slice(0, 4).join(', ') : 'Any' }}</span>
-                </div>
-                <div>
-                  <span class="text-slate-500 block">ORIGIN / ID</span>
-                  <span class="text-white truncate block">{{ mod.source || 'local' }}{{ mod.projectId ? ` (${mod.projectId})` : '' }}</span>
-                </div>
-              </div>
-              <div v-if="mod.projectId" class="flex justify-end">
-                <ZButton variant="ghost" size="sm" @click="openInstalledRichDetails(mod)">
-                  Open Full Mod Page
-                </ZButton>
-              </div>
+              <ZSelect
+                v-if="installedVersionMap[modProjectId(mod)]?.length"
+                :model-value="installedSelectedVersion[modProjectId(mod)] || ''"
+                :options="installedVersionSelectOptions(mod)"
+                class="flex-1 text-xs"
+                @update:model-value="installedSelectedVersion[modProjectId(mod)] = String($event)"
+              />
+              <span
+                v-else-if="installedVersionsLoading[modProjectId(mod)]"
+                class="flex-1 text-[11px] text-slate-500"
+              >
+                Checking compatible versions…
+              </span>
+              <button
+                v-else
+                type="button"
+                class="flex-1 text-left text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                @click="loadInstalledModVersions(mod, true)"
+              >
+                Load versions…
+              </button>
+              <ZButton
+                v-if="installedVersionMap[modProjectId(mod)]?.length"
+                :variant="hasUpdateFor(mod) && canSwitchVersion(mod) ? 'primary' : 'ghost'"
+                size="sm"
+                :class="{ 'z-btn-accent': hasUpdateFor(mod) && canSwitchVersion(mod) }"
+                :disabled="!canSwitchVersion(mod) && modOrigin(mod) === 'modrinth'"
+                :loading="Boolean(installedUpdating[modProjectId(mod)])"
+                @click="switchInstalledModVersion(mod)"
+              >
+                {{
+                  modOrigin(mod) === 'curseforge'
+                    ? 'Get File'
+                    : hasUpdateFor(mod) && installedSelectedVersion[modProjectId(mod)] === installedVersionMap[modProjectId(mod)][0]?.id
+                      ? 'Update'
+                      : canSwitchVersion(mod)
+                        ? 'Switch'
+                        : 'Current'
+                }}
+              </ZButton>
             </div>
           </ZWell>
         </div>
@@ -941,11 +1156,30 @@ watch(
             <ZSelect
               v-if="inspectedHit.versionOptions?.length"
               :model-value="inspectedHit.selectedVersionId || ''"
-              :options="versionSelectOptions(inspectedHit)"
+              :options="
+                inspectedHit.isInstalled && inspectedHit.installedMod
+                  ? installedVersionSelectOptions(inspectedHit.installedMod)
+                  : versionSelectOptions(inspectedHit)
+              "
               class="w-48 text-xs"
               @update:model-value="inspectedHit.selectedVersionId = String($event)"
             />
             <ZButton
+              v-if="inspectedHit.isInstalled && inspectedHit.installedMod && modProjectId(inspectedHit.installedMod)"
+              variant="primary"
+              size="md"
+              class="z-btn-accent shrink-0"
+              :disabled="
+                modOrigin(inspectedHit.installedMod) === 'modrinth' &&
+                !inspectedHit.selectedVersionId
+              "
+              :loading="Boolean(installedUpdating[modProjectId(inspectedHit.installedMod)])"
+              @click="switchInstalledModVersion(inspectedHit.installedMod, inspectedHit.selectedVersionId)"
+            >
+              {{ modOrigin(inspectedHit.installedMod) === 'curseforge' ? 'Get File' : 'Switch Version' }}
+            </ZButton>
+            <ZButton
+              v-else-if="!inspectedHit.isInstalled"
               variant="primary"
               size="md"
               class="z-btn-accent shrink-0"
@@ -957,7 +1191,22 @@ watch(
           </div>
         </div>
 
+        <div
+          v-if="inspectedHit.isInstalled && !String(inspectedHit.projectId || inspectedHit.id || '')"
+          class="rounded-xl border border-white/10 bg-black/25 p-4 text-xs text-slate-300 space-y-2"
+        >
+          <p class="font-semibold text-white">Local / Custom Mod JAR</p>
+          <p>
+            This file was uploaded manually or has no linked Modrinth / CurseForge project ID.
+            Upload a newer `.jar` to update it.
+          </p>
+          <div class="font-mono text-[11px] text-slate-400">
+            {{ inspectedHit.installedMod?.filename }} • {{ inspectedHit.installedMod ? formatBytes(modSize(inspectedHit.installedMod)) : '' }}
+          </div>
+        </div>
+
         <ZRichModDetails
+          v-else
           :details="richDetailsCache[String(inspectedHit.projectId || inspectedHit.id || '')] || null"
           :loading="Boolean(richDetailsLoading[String(inspectedHit.projectId || inspectedHit.id || '')])"
           :error="richDetailsError[String(inspectedHit.projectId || inspectedHit.id || '')] || ''"

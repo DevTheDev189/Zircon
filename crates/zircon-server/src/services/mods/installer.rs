@@ -462,9 +462,12 @@ impl ModManagementService {
             )));
         };
         // If an older file for this project exists under a different filename, clean it up
+        // while preserving the user's side setting and disabled state.
         let existing = self.bom_service.get_bom().mods.into_iter().find(|m| {
             m.origin.as_deref() == Some(ORIGIN_MODRINTH) && m.id.as_deref() == Some(project_id)
         });
+        let preserved_side = existing.as_ref().map(|m| m.side.clone());
+        let preserved_disabled = existing.as_ref().map(|m| !m.enabled).unwrap_or(false);
         if let Some(old) = existing {
             if old.filename != file.filename {
                 let _ = fs::remove_file(self.mods_dir.join(&old.filename));
@@ -478,6 +481,17 @@ impl ModManagementService {
             .await?;
         entry.id = Some(project_id.to_string());
         entry.version = Some(chosen.version_number.clone()); // z0
+        if let Some(side) = preserved_side {
+            entry.side = side;
+        }
+        if preserved_disabled {
+            let active_path = self.mods_dir.join(&entry.filename);
+            let disabled_path = self.mods_dir.join(format!("{}.disabled", entry.filename));
+            if active_path.exists() {
+                let _ = fs::rename(&active_path, &disabled_path);
+            }
+            entry.enabled = false;
+        }
         self.enrich_metadata(&mut entry).await;
         self.persist_entry(&entry)?;
         Ok(entry)
@@ -513,13 +527,15 @@ impl ModManagementService {
             ));
         }
 
-        // Clean up older file for this CurseForge mod if present
+        // Clean up older file for this CurseForge mod if present, preserving side/disabled state
         let cf_mod_id_str = mod_id.to_string();
         let cf_file_id_str = file_id.to_string();
         let existing = self.bom_service.get_bom().mods.into_iter().find(|m| {
             m.origin.as_deref() == Some(ORIGIN_CURSEFORGE)
                 && (m.id.as_deref() == Some(&cf_mod_id_str) || m.id.as_deref() == Some(&cf_file_id_str))
         });
+        let preserved_side = existing.as_ref().map(|m| m.side.clone());
+        let preserved_disabled = existing.as_ref().map(|m| !m.enabled).unwrap_or(false);
         if let Some(old) = existing {
             if old.filename != file.file_name {
                 let _ = fs::remove_file(self.mods_dir.join(&old.filename));
@@ -539,6 +555,17 @@ impl ModManagementService {
 
         entry.id = Some(file_id.to_string());
         entry.title = Some(title);
+        if let Some(side) = preserved_side {
+            entry.side = side;
+        }
+        if preserved_disabled {
+            let active_path = self.mods_dir.join(&entry.filename);
+            let disabled_path = self.mods_dir.join(format!("{}.disabled", entry.filename));
+            if active_path.exists() {
+                let _ = fs::rename(&active_path, &disabled_path);
+            }
+            entry.enabled = false;
+        }
         if let Some(sha1) = sha1 {
             entry.sha1 = Some(sha1);
         }

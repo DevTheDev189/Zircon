@@ -539,8 +539,9 @@
                 @click="showCouchCoopModal = true"
                 :title="$t('offline.split_screen_tooltip')"
               >
-                <svg class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                <svg class="w-3.5 h-3.5 text-accent-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="16" rx="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <line x1="12" y1="4" x2="12" y2="20" stroke-linecap="round" />
                 </svg>
                 <span>{{ $t('offline.split_screen_btn') }}</span>
               </button>
@@ -651,8 +652,9 @@
 
                     <button class="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-cyan-500/15 border border-transparent hover:border-cyan-500/30 flex items-center gap-2.5 transition-all duration-150 group cursor-pointer" @click="showCouchCoopModal = true; showActionsDropdown = false;">
                       <div class="w-6 h-6 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center text-cyan-400 group-hover:text-cyan-300 group-hover:bg-cyan-500/20 group-hover:scale-105 transition-all shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <rect x="3" y="4" width="18" height="16" rx="2" stroke-linecap="round" stroke-linejoin="round" />
+                          <line x1="12" y1="4" x2="12" y2="20" stroke-linecap="round" />
                         </svg>
                       </div>
                       <span class="text-xs text-slate-200 group-hover:text-white font-medium">{{ $t('offline.split_screen_btn') }}</span>

@@ -322,11 +322,32 @@ impl TcpMultiplexer {
         };
 
         let already_booting = instances.get_boot_progress(&cfg.id);
+        let target_host = handshake.hostname.split('\0').next().unwrap_or("localhost").trim().to_string();
         if let Some((elapsed, total, _)) = already_booting {
             let remaining_secs = total.saturating_sub(elapsed).max(3);
             if remaining_secs > 8 {
                 if consumed_ticket {
                     self.tickets.register_ticket(&username);
+                }
+                if crate::multiplexer::limbo::is_supported_protocol(handshake.protocol_version) {
+                    let mc_port = cfg.internal_mc_port as u16;
+                    let inst_clone = instances.clone();
+                    let _ = crate::multiplexer::limbo::hold_player_in_void(
+                        &mut client,
+                        &username,
+                        &cfg.name,
+                        handshake.protocol_version,
+                        &target_host,
+                        transfer_port,
+                        move || {
+                            let inst = inst_clone.clone();
+                            async move {
+                                inst.poll_port_ready(mc_port, Duration::from_millis(120)).await
+                            }
+                        },
+                    )
+                    .await;
+                    return Ok(());
                 }
                 if handshake.protocol_version >= 766 {
                     let offline_uuid = uuid::Uuid::new_v3(
@@ -341,8 +362,7 @@ impl TcpMultiplexer {
                     let mut ack_buf = [0u8; 32];
                     let _ = tokio::time::timeout(Duration::from_millis(500), client.read(&mut ack_buf)).await;
 
-                    let target_host = handshake.hostname.split('\0').next().unwrap_or("localhost").trim();
-                    let packet = disconnect::create_transfer_packet(target_host, transfer_port);
+                    let packet = disconnect::create_transfer_packet(&target_host, transfer_port);
                     let _ = client.write_all(&packet).await;
                     let _ = client.shutdown().await;
                     return Ok(());
@@ -358,6 +378,41 @@ impl TcpMultiplexer {
         instances.register_join_intent(&cfg.id);
         if let Err(e) = instances.start_instance(&cfg.id).await {
             tracing::error!("Wakeup failed for instance '{}': {e}", cfg.id);
+        }
+
+        if crate::multiplexer::limbo::is_supported_protocol(handshake.protocol_version) {
+            // Fast-path: if already up within 500ms, skip limbo and proxy directly
+            if instances
+                .poll_port_ready(cfg.internal_mc_port as u16, Duration::from_millis(500))
+                .await
+            {
+                instances.mark_boot_complete(&cfg.id);
+                instances.clear_pending_join_intent(&cfg.id);
+                let clean_buf = detector::strip_zircon_slug_from_handshake(&buf).unwrap_or(buf);
+                return self.proxy(client, clean_buf, cfg.internal_mc_port as u16).await;
+            }
+
+            if consumed_ticket {
+                self.tickets.register_ticket(&username);
+            }
+            let mc_port = cfg.internal_mc_port as u16;
+            let inst_clone = instances.clone();
+            let _ = crate::multiplexer::limbo::hold_player_in_void(
+                &mut client,
+                &username,
+                &cfg.name,
+                handshake.protocol_version,
+                &target_host,
+                transfer_port,
+                move || {
+                    let inst = inst_clone.clone();
+                    async move {
+                        inst.poll_port_ready(mc_port, Duration::from_millis(120)).await
+                    }
+                },
+            )
+            .await;
+            return Ok(());
         }
 
         let ready = instances

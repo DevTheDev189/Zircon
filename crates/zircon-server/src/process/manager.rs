@@ -322,6 +322,8 @@ impl MinecraftProcessManager {
             ServerProperties::default()
         };
         props.set("server-port", &self.context.mc_port.to_string());
+        // Always accept seamless ClientboundTransferPacket handoffs from the Zircon Void limbo hub.
+        props.set("accepts-transfers", "true");
         // Inside a Docker container, 0.0.0.0 is required so Docker's 127.0.0.1 host port-forward
         // can reach the container namespace. For native host processes, bind loopback (127.0.0.1)
         // by default when a public multiplexer port is configured, and never overwrite an explicit 127.0.0.1.
